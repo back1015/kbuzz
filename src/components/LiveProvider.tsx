@@ -111,6 +111,16 @@ export default function LiveProvider({
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 지금까지 본 기사 id — "새로 온 기사" 판별용 (렌더와 무관하므로 ref) */
   const seenIds = useRef(new Set(initialItems.map((item) => item.id)));
+  /**
+   * refresh() 호출 순번. 인터벌 폴링과 "탭 재포커스 시 즉시 갱신"이 겹치면
+   * (예: Vercel 콜드 스타트로 먼저 시작한 요청이 늦게 끝나는 경우) 두 요청이
+   * 동시에 떠 있다가 나중에 시작한(더 최신) 요청이 먼저 끝나 화면을 갱신한
+   * 뒤, 먼저 시작한(더 오래된) 요청이 뒤늦게 끝나며 그 결과로 다시 덮어써서
+   * "방금 갱신했는데 탭을 옮기면 그 이전 데이터로 되돌아가는" 것처럼 보이는
+   * 문제가 있었다. 이 순번으로 "가장 마지막에 시작된 요청"의 응답만 반영하고
+   * 늦게 도착한 예전 요청의 응답은 버린다.
+   */
+  const requestSeq = useRef(0);
 
   /** 멤버 페이지에서는 스트림의 전체 피드 중 해당 멤버 소식만 골라 병합한다 */
   const merge = useCallback(
@@ -160,6 +170,7 @@ export default function LiveProvider({
 
   /** 수동 새로고침 / 폴링 폴백에서 쓰는 REST 경로 */
   const refresh = useCallback(async () => {
+    const seq = ++requestSeq.current;
     lastRefreshAt.current = Date.now();
     setPollCount((n) => n + 1);
     scheduleNextPoll.current();
@@ -175,6 +186,11 @@ export default function LiveProvider({
       const news = await newsRes.json();
       const trend = await buzzRes.json();
 
+      // 이 요청이 떠 있는 동안 더 최신 refresh()가 시작됐다면, 이 응답은
+      // 이미 낡은 것이니 화면에 반영하지 않고 버린다 (늦게 도착한 옛 데이터가
+      // 방금 반영된 새 데이터를 덮어쓰는 것을 막는다).
+      if (seq !== requestSeq.current) return;
+
       apply({
         items: sanitizeFeedItems(news.items),
         buzz: trend.items,
@@ -186,6 +202,7 @@ export default function LiveProvider({
       });
       setStatus("polling");
     } catch {
+      if (seq !== requestSeq.current) return;
       setStatus("offline");
     }
   }, [apply, memberId]);
