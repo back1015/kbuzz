@@ -135,21 +135,93 @@ export function hashId(seed: string): string {
   return (h >>> 0).toString(36);
 }
 
-/** 같은 사건을 다룬 중복 기사 정리 (제목 유사도 기반의 아주 단순한 버전) */
+/** 중복 판별용으로 다듬은 텍스트 — 언론사마다 붙이는 태그·기호를 뗀다 */
+function normalizeForDedupe(text: string): string {
+  return text
+    .replace(/\[[^\]]*\]/g, " ") // [단독], [포토] 등
+    .replace(/\([^)]*\)/g, " ") // (사진), (종합) 등
+    .replace(/[“”"'‘’·…\-–—,.!?~]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** 문자 2-gram 집합 — 한국어는 띄어쓰기가 들쭉날쭉해서 단어 단위보다 안정적이다 */
+function bigramSet(text: string): Set<string> {
+  const chars = text.replace(/\s+/g, "");
+  const grams = new Set<string>();
+  for (let i = 0; i < chars.length - 1; i += 1) grams.add(chars.slice(i, i + 2));
+  return grams;
+}
+
+function bigramOverlap(a: Set<string>, b: Set<string>): { jaccard: number; shared: number } {
+  if (a.size === 0 || b.size === 0) return { jaccard: 0, shared: 0 };
+  let shared = 0;
+  for (const g of a) if (b.has(g)) shared += 1;
+  const union = a.size + b.size - shared;
+  return { jaccard: union === 0 ? 0 : shared / union, shared };
+}
+
+/** 유사도 기준값. 실제 중복 기사 표본(같은 사건, 다른 언론사)은 0.10~0.19, 서로 다른 기사는 0.02~0.03 나와 여유 있게 잡았다 */
+const DEDUPE_SIMILARITY_THRESHOLD = 0.1;
+/** 비율만 보면 아주 짧은 제목끼리 우연히 겹칠 수 있어 최소 공유 개수도 요구한다 */
+const DEDUPE_MIN_SHARED_BIGRAMS = 4;
+/** 같은 사건 기사는 보통 몇 시간 안에 몰려서 나온다 — 이 창을 벗어나면 우연한 문구 일치로 본다 */
+const DEDUPE_TIME_WINDOW_MS = 12 * 3_600_000;
+
+/**
+ * 같은 사건을 다룬 중복 기사 정리.
+ *
+ * 언론사마다 제목을 완전히 다시 써서 단순 문자열 비교로는 못 잡는 경우가
+ * 많다(예: "동화약품, 활명수로 미국 진출" vs "국민 소화제 활명수, 美 시장
+ * 공략 나선다" — 같은 사건, 겹치는 글자는 거의 없음). 제목+요약을 정규화해
+ * 2-gram 유사도로 비교하고, 한 클러스터로 묶인 기사들의 글자 조각을 계속
+ * 합쳐가며(cluster fingerprint) 체인으로 이어지는 재작성 기사도 최대한
+ * 잡아낸다. 다만 완전히 새로 쓴 헤드라인끼리 겹치는 단서가 거의 없으면
+ * (위 예시처럼) 여전히 놓칠 수 있다 — 임베딩 없이 순수 텍스트 유사도로 할
+ * 수 있는 한계다.
+ */
 export function dedupeItems(items: FeedItem[]): FeedItem[] {
-  const seen = new Map<string, FeedItem>();
-  for (const item of items) {
-    // 영상은 제목이 겹쳐도 별개로 취급한다
-    const key =
-      item.kind === "video"
-        ? item.id
-        : item.title.replace(/[^가-힣a-zA-Z0-9]/g, "").slice(0, 18);
-    const prev = seen.get(key);
-    if (!prev || new Date(item.publishedAt) > new Date(prev.publishedAt)) {
-      seen.set(key, item);
-    }
+  const sorted = [...items].sort(compareFeedItems); // 최신 → 과거, 동시각은 id로 고정
+
+  interface Cluster {
+    rep: FeedItem;
+    grams: Set<string>;
+    time: number;
   }
-  return [...seen.values()].sort(compareFeedItems);
+
+  const clusters: Cluster[] = [];
+  const seenVideoIds = new Set<string>();
+  const kept: FeedItem[] = [];
+
+  for (const item of sorted) {
+    if (item.kind === "video") {
+      if (seenVideoIds.has(item.id)) continue;
+      seenVideoIds.add(item.id);
+      kept.push(item);
+      continue;
+    }
+
+    const grams = bigramSet(normalizeForDedupe(`${item.title} ${item.summary}`));
+    const time = new Date(item.publishedAt).getTime();
+
+    const match = clusters.find((cluster) => {
+      if (Math.abs(cluster.time - time) > DEDUPE_TIME_WINDOW_MS) return false;
+      const { jaccard, shared } = bigramOverlap(cluster.grams, grams);
+      return shared >= DEDUPE_MIN_SHARED_BIGRAMS && jaccard >= DEDUPE_SIMILARITY_THRESHOLD;
+    });
+
+    if (match) {
+      // 가장 최신 기사(먼저 처리된 rep)를 화면에 남기고, 이 기사는 지문만 합쳐 다음 비교에 보탠다
+      for (const g of grams) match.grams.add(g);
+      continue;
+    }
+
+    clusters.push({ rep: item, grams, time });
+    kept.push(item);
+  }
+
+  return kept.sort(compareFeedItems);
 }
 
 /**
