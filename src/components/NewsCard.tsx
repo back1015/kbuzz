@@ -22,7 +22,9 @@ export default function NewsCard({
   rank?: number;
   isNew?: boolean;
 }) {
-  const members = item.memberIds.map((id) => MEMBER_BY_ID.get(id)).filter(Boolean);
+  // 정규화를 거치지만, 카드 한 장 때문에 페이지가 죽지 않도록 여기서도 방어한다
+  const members = (item.memberIds ?? []).map((id) => MEMBER_BY_ID.get(id)).filter(Boolean);
+  const tags = item.tags ?? [];
   const isVideo = item.kind === "video";
 
   return (
@@ -80,7 +82,7 @@ export default function NewsCard({
             </p>
           )}
 
-          {(members.length > 0 || item.tags.length > 0) && (
+          {(members.length > 0 || tags.length > 0) && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               {members.map((member) => (
                 <Link
@@ -91,7 +93,7 @@ export default function NewsCard({
                   #{member!.name}
                 </Link>
               ))}
-              {item.tags.slice(0, 3).map((tag) => (
+              {tags.slice(0, 3).map((tag) => (
                 <span
                   key={tag}
                   className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${

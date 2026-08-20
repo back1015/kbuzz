@@ -47,8 +47,8 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
     const q = query.trim().toLowerCase();
     return items.filter((item) => {
       const kindOk = kind === "전체" || item.kind === kind;
-      const tagOk = !tag || item.tags.includes(tag);
-      const memberOk = !member || item.memberIds.includes(member);
+      const tagOk = !tag || (item.tags ?? []).includes(tag);
+      const memberOk = !member || (item.memberIds ?? []).includes(member);
       const queryOk =
         !q ||
         item.title.toLowerCase().includes(q) ||

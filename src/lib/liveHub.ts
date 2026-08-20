@@ -32,6 +32,8 @@ const POLL_INTERVAL_MS = hasNaverKeys ? 60_000 : 20_000;
 const MAX_ITEMS = 60;
 
 interface HubState {
+  /** 페이로드 스키마 버전 (다르면 캐시를 버린다) */
+  version: number;
   subscribers: Set<Subscriber>;
   timer: NodeJS.Timeout | null;
   latest: LivePayload | null;
@@ -41,18 +43,39 @@ interface HubState {
   startedAt: number;
 }
 
-/** 개발 모드 HMR에서 허브가 중복 생성되지 않도록 globalThis에 보관 */
+/**
+ * 페이로드 형태가 바뀔 때마다 올려야 하는 값.
+ *
+ * 허브를 globalThis에 두는 이유는 개발 모드 HMR에서 중복 생성을 막기 위해서인데,
+ * 그 대가로 **코드를 고쳐도 예전 형태의 캐시가 살아남는다**. 실제로 필드 이름을
+ * celebIds → memberIds 로 바꿨을 때 옛 payload가 그대로 push돼 화면이 터졌다.
+ * 버전이 다르면 캐시를 통째로 버린다.
+ */
+const HUB_VERSION = 2;
+
 const globalRef = globalThis as unknown as { __kbuzzHub?: HubState };
 
-const hub: HubState =
-  globalRef.__kbuzzHub ??
-  (globalRef.__kbuzzHub = {
+function createHub(): HubState {
+  return {
+    version: HUB_VERSION,
     subscribers: new Set(),
     timer: null,
     latest: null,
     tick: 0,
     startedAt: Date.now(),
-  });
+  };
+}
+
+function resolveHub(): HubState {
+  const existing = globalRef.__kbuzzHub;
+  if (existing && existing.version === HUB_VERSION) return existing;
+
+  // 구버전 허브가 남아 있으면 타이머까지 정리하고 새로 만든다
+  if (existing?.timer) clearInterval(existing.timer);
+  return (globalRef.__kbuzzHub = createHub());
+}
+
+const hub: HubState = resolveHub();
 
 async function collect(): Promise<LivePayload> {
   const feed = await getFeed();

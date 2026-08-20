@@ -143,3 +143,47 @@ export function dedupeItems(items: FeedItem[]): FeedItem[] {
     (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
   );
 }
+
+/**
+ * 외부에서 들어온 피드 페이로드를 화면이 믿을 수 있는 형태로 정리한다.
+ *
+ * SSE/REST로 받은 데이터는 서버 코드가 바뀌는 순간(배포·HMR) 구버전 형태가
+ * 섞여 들어올 수 있다. 그때 카드 한 장이 `undefined.map()`으로 터지면
+ * 페이지 전체가 죽으므로, 경계에서 한 번 걸러낸다.
+ */
+export function sanitizeFeedItems(input: unknown): FeedItem[] {
+  if (!Array.isArray(input)) return [];
+
+  return input.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const item = raw as Partial<FeedItem> & Record<string, unknown>;
+
+    if (typeof item.id !== "string" || typeof item.title !== "string") return [];
+
+    const publishedAt =
+      typeof item.publishedAt === "string" && !Number.isNaN(Date.parse(item.publishedAt))
+        ? item.publishedAt
+        : new Date().toISOString();
+
+    return [
+      {
+        id: item.id,
+        kind: item.kind === "video" ? "video" : "news",
+        title: item.title,
+        summary: typeof item.summary === "string" ? item.summary : "",
+        link: typeof item.link === "string" ? item.link : "#",
+        originalLink:
+          typeof item.originalLink === "string" ? item.originalLink : (item.link ?? "#"),
+        source: typeof item.source === "string" ? item.source : "기타",
+        publishedAt,
+        memberIds: Array.isArray(item.memberIds)
+          ? item.memberIds.filter((id): id is string => typeof id === "string")
+          : [],
+        tags: Array.isArray(item.tags) ? (item.tags as FeedItem["tags"]) : [],
+        isBreaking: item.isBreaking === true,
+        thumbnail: typeof item.thumbnail === "string" ? item.thumbnail : null,
+        videoId: typeof item.videoId === "string" ? item.videoId : undefined,
+      } satisfies FeedItem,
+    ];
+  });
+}

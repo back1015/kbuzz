@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { sanitizeFeedItems } from "@/lib/normalize";
 import type { DataSource, FeedItem, MemberBuzz } from "@/lib/types";
 
 export type LiveStatus = "connecting" | "live" | "polling" | "offline";
@@ -66,7 +67,7 @@ export default function LiveProvider({
   initialUpdatedAt,
   memberId,
 }: Props) {
-  const [items, setItems] = useState(initialItems);
+  const [items, setItems] = useState(() => sanitizeFeedItems(initialItems));
   const [buzz, setBuzz] = useState(initialBuzz);
   const [newIds, setNewIds] = useState<string[]>([]);
   const [status, setStatus] = useState<LiveStatus>("connecting");
@@ -105,8 +106,10 @@ export default function LiveProvider({
 
   const apply = useCallback(
     (payload: LivePayloadLike) => {
-      const visible = merge(payload.items);
-      setBuzz(payload.buzz);
+      // 서버 코드가 바뀌는 순간(배포·HMR) 구버전 형태가 섞여 올 수 있어 경계에서 정리한다
+      const items = sanitizeFeedItems(payload.items);
+      const visible = merge(items);
+      setBuzz(Array.isArray(payload.buzz) ? payload.buzz : []);
       setUpdatedAt(payload.updatedAt);
       setSource(payload.source);
 
@@ -114,9 +117,9 @@ export default function LiveProvider({
       const fresh =
         payload.type === "snapshot"
           ? []
-          : payload.newIds.filter((id) => visibleIds.has(id));
+          : (payload.newIds ?? []).filter((id) => visibleIds.has(id));
 
-      for (const item of payload.items) seenIds.current.add(item.id);
+      for (const item of items) seenIds.current.add(item.id);
 
       if (fresh.length > 0) {
         setNewIds(fresh);
@@ -142,9 +145,9 @@ export default function LiveProvider({
       const trend = await buzzRes.json();
 
       apply({
-        items: news.items,
+        items: sanitizeFeedItems(news.items),
         buzz: trend.items,
-        newIds: (news.items as FeedItem[])
+        newIds: sanitizeFeedItems(news.items)
           .filter((item) => !seenIds.current.has(item.id))
           .map((item) => item.id),
         updatedAt: news.updatedAt,
