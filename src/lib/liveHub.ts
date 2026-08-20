@@ -12,6 +12,7 @@ import { getFeed, getTrending } from "./feed";
 import { mockLiveDrop } from "./mock";
 import { hasNaverKeys } from "./naver";
 import { dedupeNews, toNewsItem } from "./normalize";
+import { fetchOgImage, mapWithConcurrency } from "./og";
 import type { NewsItem, TrendingCeleb, DataSource } from "./types";
 
 export interface LivePayload {
@@ -67,6 +68,7 @@ async function collect(): Promise<LivePayload> {
   }
 
   items = items.slice(0, MAX_ITEMS);
+  items = await withThumbnails(items);
 
   const knownIds = new Set(hub.latest?.items.map((i) => i.id) ?? []);
   const newIds = hub.latest ? items.filter((i) => !knownIds.has(i.id)).map((i) => i.id) : [];
@@ -79,6 +81,23 @@ async function collect(): Promise<LivePayload> {
     updatedAt: feed.updatedAt,
     source: feed.source,
   };
+}
+
+/** 화면 최상단에 보일 기사들만 미리 대표 이미지를 채운다 (나머지는 스크롤 시 지연 로딩) */
+const PREFETCH_THUMBS = 12;
+
+async function withThumbnails(items: NewsItem[]): Promise<NewsItem[]> {
+  const head = items.slice(0, PREFETCH_THUMBS);
+
+  const thumbs = await mapWithConcurrency(head, 6, (item) =>
+    item.thumbnail ? Promise.resolve(item.thumbnail) : fetchOgImage(item.link),
+  );
+
+  head.forEach((item, index) => {
+    item.thumbnail = thumbs[index] ?? null;
+  });
+
+  return items;
 }
 
 async function poll() {
