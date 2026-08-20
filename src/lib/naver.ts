@@ -42,6 +42,46 @@ export function searchNews(query: string, display = 50, sort: "sim" | "date" = "
   return call<NaverNewsResponse>("news.json", { query, display, sort });
 }
 
+/**
+ * 키 설정이 맞는지 확인하는 진단용 호출.
+ * 실패해도 예외를 던지지 않고 상태 코드와 메시지를 그대로 돌려준다.
+ * (키가 없을 때와 키가 틀렸을 때를 구분하기 위해 필요하다)
+ */
+export async function probeNaver(): Promise<{
+  ok: boolean;
+  status: number | null;
+  message?: string;
+  total?: number;
+}> {
+  if (!hasNaverKeys) {
+    return { ok: false, status: null, message: "환경변수 NAVER_CLIENT_ID / NAVER_CLIENT_SECRET 가 비어 있습니다." };
+  }
+
+  try {
+    const url = new URL(`${BASE}/news.json`);
+    url.searchParams.set("query", "테스트");
+    url.searchParams.set("display", "1");
+
+    const res = await fetch(url, {
+      headers: {
+        "X-Naver-Client-Id": NAVER_CLIENT_ID,
+        "X-Naver-Client-Secret": NAVER_CLIENT_SECRET,
+      },
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      const body = await res.text();
+      return { ok: false, status: res.status, message: body.slice(0, 200) };
+    }
+
+    const data = (await res.json()) as { total?: number };
+    return { ok: true, status: res.status, total: data.total };
+  } catch (error) {
+    return { ok: false, status: null, message: (error as Error).message };
+  }
+}
+
 export interface NaverImageItem {
   title: string;
   link: string;

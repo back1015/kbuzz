@@ -57,6 +57,12 @@ await check("썸네일 API", async () => {
   return data.thumbnail ? "이미지 응답" : "이미지 없음(정상 처리)";
 });
 
+await check("설정 진단", async () => {
+  const d = await json("/api/diag");
+  if (d.hints.length > 0) throw new Error(d.hints.join(" / "));
+  return `네이버 ${d.naver.ok ? "OK" : "실패"} · 유튜브 ${d.youtube.videos}건 · 리전 ${d.env.region}`;
+});
+
 const failed = results.filter((r) => !r.ok);
 for (const r of results) {
   console.log(`${r.ok ? "✅" : "❌"} ${r.name.padEnd(14)} ${String(r.ms).padStart(5)}ms  ${r.detail}`);
