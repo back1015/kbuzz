@@ -2,6 +2,8 @@
 
 import { useLive } from "./LiveProvider";
 
+const POLL_LABEL = { text: "60초 갱신", className: "border-white/15 bg-white/5 text-white/55" };
+
 const LABEL: Record<string, { text: string; className: string }> = {
   live: { text: "LIVE", className: "border-hot-500/30 bg-hot-500/10 text-hot-400" },
   connecting: {
@@ -17,8 +19,13 @@ const LABEL: Record<string, { text: string; className: string }> = {
 
 /** 헤더의 실시간 연결 상태 표시 */
 export default function LiveBadge() {
-  const { status } = useLive();
-  const { text, className } = LABEL[status] ?? LABEL.connecting;
+  const { status, configuredMode } = useLive();
+
+  // 폴링이 원래 설정이면 정상 동작이므로 경고색을 쓰지 않는다
+  const { text, className } =
+    configuredMode === "poll" && status === "polling"
+      ? POLL_LABEL
+      : (LABEL[status] ?? LABEL.connecting);
 
   return (
     <span

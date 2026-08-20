@@ -14,6 +14,9 @@ import type { DataSource, FeedItem, MemberBuzz } from "@/lib/types";
 
 export type LiveStatus = "connecting" | "live" | "polling" | "offline";
 
+/** 폴링이 원래 설정인지(정상), SSE 실패로 내려온 것인지(비정상) 구분 */
+export type LiveMode = "sse" | "poll";
+
 interface LivePayloadLike {
   items: FeedItem[];
   buzz: MemberBuzz[];
@@ -29,6 +32,8 @@ interface LiveValue {
   /** 방금 도착한 기사 id (4초 후 자동으로 비워짐) */
   newIds: string[];
   status: LiveStatus;
+  /** 이 배포에서 의도한 갱신 방식 */
+  configuredMode: LiveMode;
   source: DataSource;
   updatedAt: string;
   /** 수동 새로고침 (폴백 모드나 사용자 요청 시) */
@@ -53,6 +58,24 @@ interface Props {
   memberId?: string;
 }
 
+/**
+ * 갱신 방식.
+ *
+ * Vercel Hobby는 함수 메모리가 2GB로 고정이고, 무료 한도는 Provisioned Memory
+ * 360 GB-hr → 인스턴스가 살아있을 수 있는 시간이 월 180시간뿐이다.
+ * SSE는 연결이 열려 있는 내내 인스턴스를 붙잡으므로 탭 하나만 종일 켜둬도 한도를 넘긴다.
+ * 그래서 프로덕션 기본값은 폴링, 로컬 개발은 SSE로 둔다.
+ * 상시 실행 서버(직접 호스팅 등)에 올릴 때는 NEXT_PUBLIC_LIVE_MODE=sse 로 켜면 된다.
+ */
+const LIVE_MODE: "sse" | "poll" =
+  process.env.NEXT_PUBLIC_LIVE_MODE === "sse"
+    ? "sse"
+    : process.env.NEXT_PUBLIC_LIVE_MODE === "poll"
+      ? "poll"
+      : process.env.NODE_ENV === "production"
+        ? "poll"
+        : "sse";
+
 const MAX_ITEMS = 60;
 const HIGHLIGHT_MS = 4000;
 const FALLBACK_POLL_MS = 60_000;
@@ -70,8 +93,10 @@ export default function LiveProvider({
   const [items, setItems] = useState(() => sanitizeFeedItems(initialItems));
   const [buzz, setBuzz] = useState(initialBuzz);
   const [newIds, setNewIds] = useState<string[]>([]);
-  const [status, setStatus] = useState<LiveStatus>("connecting");
-  const [mode, setMode] = useState<"sse" | "poll">("sse");
+  const [status, setStatus] = useState<LiveStatus>(
+    LIVE_MODE === "poll" ? "polling" : "connecting",
+  );
+  const [mode, setMode] = useState<"sse" | "poll">(LIVE_MODE);
   const [source, setSource] = useState(initialSource);
   const [updatedAt, setUpdatedAt] = useState(initialUpdatedAt);
 
@@ -202,7 +227,7 @@ export default function LiveProvider({
     return () => es.close();
   }, [mode, apply]);
 
-  /** 폴백 폴링 — SSE가 막힌 환경(일부 프록시/구형 브라우저)에서만 동작 */
+  /** 폴링 — 설정값이 poll이거나 SSE가 막힌 환경에서 동작 */
   useEffect(() => {
     if (mode !== "poll") return;
 
@@ -220,7 +245,16 @@ export default function LiveProvider({
   }, []);
 
   const value = useMemo<LiveValue>(
-    () => ({ items, buzz, newIds, status, source, updatedAt, refresh }),
+    () => ({
+      items,
+      buzz,
+      newIds,
+      status,
+      configuredMode: LIVE_MODE,
+      source,
+      updatedAt,
+      refresh,
+    }),
     [items, buzz, newIds, status, source, updatedAt, refresh],
   );
 

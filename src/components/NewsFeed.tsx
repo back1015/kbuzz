@@ -17,7 +17,7 @@ const KIND_FILTERS: Array<{ label: string; value: KindFilter }> = [
 const TAG_FILTERS: IssueTag[] = ["컴백", "신곡", "차트", "수상", "공연", "광고", "패션"];
 
 export default function NewsFeed({ showFilters = true }: { showFilters?: boolean }) {
-  const { items, newIds, status, refresh } = useLive();
+  const { items, newIds, status, configuredMode, refresh } = useLive();
   const [kind, setKind] = useState<KindFilter>("전체");
   const [tag, setTag] = useState<IssueTag | null>(null);
   const [member, setMember] = useState<string | null>(null);
@@ -79,9 +79,11 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
 
         <span className="text-[11px] text-white/35">
           {status === "live"
-            ? "새 기사가 올라오는 즉시 자동 반영됩니다"
+            ? "새 소식이 올라오는 즉시 자동 반영됩니다"
             : status === "polling"
-              ? "실시간 연결 끊김 · 60초마다 확인 중"
+              ? configuredMode === "poll"
+                ? "60초마다 새 소식을 확인합니다"
+                : "실시간 연결 끊김 · 60초마다 확인 중"
               : status === "offline"
                 ? "서버에 연결할 수 없습니다"
                 : "연결 중…"}

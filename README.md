@@ -133,6 +133,38 @@ RSS를 읽지 못하는 환경에서는 샘플 영상으로 대체해 섹션이 
 최근 소식에서 멤버 이름이 언급된 횟수에 시간 가중치(반감기 12시간)를 적용하고, 영상은 1.2배로 칩니다.
 순위 등락(▲▼)은 5분 간격 스냅샷과 비교합니다. 지금은 프로세스 메모리에 저장하므로 배포 시 Redis 등으로 교체하세요.
 
+## 배포 (Vercel)
+
+GitHub에 push하면 자동 배포됩니다. 최초 1회만 설정하면 됩니다.
+
+1. [vercel.com](https://vercel.com) 가입 → **Add New… → Project** → `kbuzz` 저장소 Import
+2. Framework는 Next.js로 자동 인식됩니다. 빌드 설정을 바꿀 필요 없습니다
+3. **Environment Variables**에 아래를 추가하고 Deploy
+
+| 변수 | 값 | 필수 |
+|---|---|---|
+| `NAVER_CLIENT_ID` | 네이버 개발자센터 발급값 | ⭕ |
+| `NAVER_CLIENT_SECRET` | 네이버 개발자센터 발급값 | ⭕ |
+| `NEXT_PUBLIC_LIVE_MODE` | 비워두기 (또는 `poll` / `sse`) | ❌ |
+
+4. 네이버 개발자센터 → 내 애플리케이션 → **웹 서비스 URL**에 배포 주소를 등록 (`https://<프로젝트>.vercel.app`)
+5. 배포 후 점검: `npm run healthcheck https://<프로젝트>.vercel.app`
+
+`vercel.json`에 서울 리전(`icn1`)을 지정해 두었습니다.
+
+### 왜 프로덕션은 SSE가 아니라 폴링인가
+
+Vercel Hobby는 **함수 메모리가 2GB로 고정**(변경 불가)이고, 무료 한도는 Provisioned Memory 360 GB-hr입니다.
+계산하면 **인스턴스가 살아있을 수 있는 시간이 월 180시간**입니다.
+
+SSE는 연결이 열려 있는 동안 인스턴스를 계속 붙잡으므로, 누군가 탭 하나만 종일 켜둬도 한도를 넘깁니다.
+반면 폴링은 요청당 수백 ms만 인스턴스를 쓰기 때문에 (1분마다 갱신하는 사용자 1명 기준 시간당 약 12초) 여유가 큽니다.
+
+그래서 `NEXT_PUBLIC_LIVE_MODE`를 비워두면 **로컬 개발은 SSE, 프로덕션 빌드는 폴링**으로 자동 분기합니다.
+상시 실행 서버(직접 호스팅, Cloud Run, Render 등)에 올릴 때는 `NEXT_PUBLIC_LIVE_MODE=sse`로 켜세요. 코드는 그대로입니다.
+
+> Hobby 플랜은 약관상 **비상업적·개인 용도**만 허용됩니다. 광고를 붙이거나 수익화하려면 Pro로 올려야 합니다.
+
 ## 다음 단계
 
 1. **착용 아이템 확장** — `src/lib/styleItems.ts`의 `getStyleItems()`만 실제 소스로 바꾸면 화면은 그대로 동작합니다. 수집(수동 태깅) → DB(`memberId`/`feedItemId` 연결) → 네이버 쇼핑 API로 가격·구매 링크 매칭

@@ -97,8 +97,15 @@ export default async function HomePage() {
           </div>
         </main>
 
-        <footer className="mx-auto max-w-6xl px-4 pb-12 pt-4 text-xs text-white/25 sm:px-6">
-          K-BUZZ · 토이 프로젝트 · 뉴스와 영상의 저작권은 각 언론사와 채널에 있습니다.
+        <footer className="mx-auto max-w-6xl gap-1 px-4 pb-12 pt-4 text-xs leading-relaxed text-white/25 sm:px-6">
+          <p>K-BUZZ · 코르티스 소식을 모아 보는 개인 토이 프로젝트</p>
+          <p className="mt-1">
+            뉴스 검색 결과 제공: 네이버 · 영상 출처: {artist.name} 공식 유튜브 채널
+          </p>
+          <p className="mt-1">
+            기사와 영상의 저작권은 각 언론사·채널에 있으며, 제목과 요약만 표시하고
+            원문으로 연결합니다.
+          </p>
         </footer>
       </div>
     </LiveProvider>

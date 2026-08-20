@@ -4,6 +4,13 @@ import { subscribe } from "@/lib/liveHub";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const fetchCache = "force-no-store";
+/**
+ * Vercel Hobby의 함수 최대 실행 시간(5분)에 맞춘다.
+ * 여기서 끊겨도 EventSource가 자동으로 재연결하므로 화면은 이어진다.
+ * 다만 Hobby에서는 SSE가 인스턴스를 계속 붙잡아 무료 한도를 빠르게 소모하므로,
+ * 프로덕션 기본 갱신 방식은 폴링이다 (NEXT_PUBLIC_LIVE_MODE 참고).
+ */
+export const maxDuration = 300;
 
 const HEARTBEAT_MS = 25_000;
 
