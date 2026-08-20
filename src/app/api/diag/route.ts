@@ -24,15 +24,19 @@ export async function GET() {
   const hints: string[] = [];
   if (!hasNaverKeys) {
     hints.push(
-      "네이버 환경변수가 비어 있습니다. Vercel → Settings → Environment Variables 에 NAVER_CLIENT_ID / NAVER_CLIENT_SECRET 을 Production 으로 추가한 뒤 재배포하세요.",
+      "네이버 환경변수가 비어 있습니다. NAVER API HUB(네이버 클라우드 플랫폼)에서 발급한 Client ID/Secret을 Vercel → Settings → Environment Variables 에 NAVER_CLIENT_ID / NAVER_CLIENT_SECRET 으로 추가한 뒤 재배포하세요.",
     );
   } else if (!naver.ok) {
     if (naver.status === 401 || naver.status === 403) {
-      hints.push("키 값이 올바르지 않거나 애플리케이션에 검색 API가 추가되지 않았습니다.");
+      hints.push(
+        "키 값이 올바르지 않거나 API HUB 애플리케이션에 검색 API가 추가되지 않았습니다. 개발자센터(openapi.naver.com)의 옛 키는 신규 발급분과 호환되지 않습니다.",
+      );
     } else if (naver.status === 429) {
       hints.push("네이버 API 일일 호출 한도(25,000회)를 초과했습니다.");
     } else {
-      hints.push(`네이버 호출이 실패했습니다: ${naver.message ?? "원인 불명"}`);
+      hints.push(
+        `네이버 호출이 실패했습니다(${naver.endpoint}): ${naver.message ?? "원인 불명"}`,
+      );
     }
   }
   if (videos.length === 0) {

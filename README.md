@@ -19,11 +19,23 @@ npm run dev                  # http://localhost:3000
 Windows에서는 `start.bat`을 더블클릭하면 설치 → 브라우저 오픈 → 서버 실행까지 한 번에 됩니다.
 키가 없어도 샘플 데이터로 그대로 돌아갑니다(헤더의 `SAMPLE MODE` / `NAVER NEWS` 배지로 확인).
 
-### 네이버 API 키
+### 네이버 검색 API 키 (NAVER API HUB)
 
-1. https://developers.naver.com/apps 에서 애플리케이션 등록
-2. 사용 API로 **검색** 선택
-3. `.env.local`에 `NAVER_CLIENT_ID` / `NAVER_CLIENT_SECRET` 입력
+> ⚠️ 2026년 6월부터 네이버 검색 API는 **개발자센터가 아니라 NAVER API HUB**(네이버 클라우드 플랫폼)에서 발급합니다.
+> 개발자센터의 "사용 API" 목록에 검색이 없는 이유입니다. 기존 키는 2027-06-30까지만 동작합니다.
+
+1. [NAVER API HUB](https://www.ncloud.com/product/applicationService/naverApiHub)에서 네이버 클라우드 플랫폼 가입 후 신청
+2. 콘솔에서 Application 등록 → **Client ID / Client Secret** 발급
+3. `.env.local`(로컬) 또는 Vercel 환경변수에 `NAVER_CLIENT_ID` / `NAVER_CLIENT_SECRET` 입력
+
+| 항목 | 값 |
+|---|---|
+| 도메인 | `naverapihub.apigw.ntruss.com` |
+| 뉴스 검색 | `GET /search/v1/news` |
+| 인증 헤더 | `X-NCP-APIGW-API-KEY-ID`, `X-NCP-APIGW-API-KEY` |
+| 무료 한도 | 검색 API 합산 월 775,000회 (일 25,000회) |
+
+요청 파라미터(`query`·`display`·`start`·`sort`)와 응답 구조는 이관 전과 동일합니다.
 
 > 유튜브는 키가 필요 없습니다. 채널 RSS(`/feeds/videos.xml`)를 읽습니다.
 
@@ -143,12 +155,12 @@ GitHub에 push하면 자동 배포됩니다. 최초 1회만 설정하면 됩니�
 
 | 변수 | 값 | 필수 |
 |---|---|---|
-| `NAVER_CLIENT_ID` | 네이버 개발자센터 발급값 | ⭕ |
-| `NAVER_CLIENT_SECRET` | 네이버 개발자센터 발급값 | ⭕ |
+| `NAVER_CLIENT_ID` | NAVER API HUB의 Client ID | ⭕ |
+| `NAVER_CLIENT_SECRET` | NAVER API HUB의 Client Secret | ⭕ |
 | `NEXT_PUBLIC_LIVE_MODE` | 비워두기 (또는 `poll` / `sse`) | ❌ |
 
-4. 네이버 개발자센터 → 내 애플리케이션 → **웹 서비스 URL**에 배포 주소를 등록 (`https://<프로젝트>.vercel.app`)
-5. 배포 후 점검: `npm run healthcheck https://<프로젝트>.vercel.app`
+4. 배포 후 점검: `npm run healthcheck https://<프로젝트>.vercel.app`
+5. 원인 진단이 필요하면 `https://<프로젝트>.vercel.app/api/diag` (키 값은 노출하지 않고 설정 상태만 반환)
 
 `vercel.json`에 서울 리전(`icn1`)을 지정해 두었습니다.
 
