@@ -38,6 +38,10 @@ interface LiveValue {
   updatedAt: string;
   /** 수동 새로고침 (폴백 모드나 사용자 요청 시) */
   refresh: () => Promise<void>;
+  /** 이 탭에서 REST 폴링을 시도한 횟수 (성공·실패 포함) */
+  pollCount: number;
+  /** 다음 자동 폴링 시각. SSE이거나 폴링이 아니면 null */
+  nextPollAt: number | null;
 }
 
 const LiveContext = createContext<LiveValue | null>(null);
@@ -99,6 +103,10 @@ export default function LiveProvider({
   const [mode, setMode] = useState<"sse" | "poll">(LIVE_MODE);
   const [source, setSource] = useState(initialSource);
   const [updatedAt, setUpdatedAt] = useState(initialUpdatedAt);
+  const [pollCount, setPollCount] = useState(0);
+  const [nextPollAt, setNextPollAt] = useState<number | null>(null);
+  const lastRefreshAt = useRef(Date.now());
+  const scheduleNextPoll = useRef<() => void>(() => {});
 
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** 지금까지 본 기사 id — "새로 온 기사" 판별용 (렌더와 무관하므로 ref) */
@@ -152,6 +160,9 @@ export default function LiveProvider({
 
   /** 수동 새로고침 / 폴링 폴백에서 쓰는 REST 경로 */
   const refresh = useCallback(async () => {
+    lastRefreshAt.current = Date.now();
+    setPollCount((n) => n + 1);
+    scheduleNextPoll.current();
     try {
       const [newsRes, buzzRes] = await Promise.all([
         fetch(memberId ? `/api/news?member=${memberId}&limit=40` : "/api/news?limit=40", {
@@ -232,32 +243,46 @@ export default function LiveProvider({
    * 건너뛴다).
    */
   useEffect(() => {
-    if (mode !== "poll") return;
+    if (mode !== "poll") {
+      setNextPollAt(null);
+      scheduleNextPoll.current = () => {};
+      return;
+    }
 
-    let lastRefreshAt = Date.now();
     const REFRESH_ON_FOCUS_MIN_GAP_MS = 5_000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const tick = () => {
-      lastRefreshAt = Date.now();
-      void refresh();
+    const arm = () => {
+      if (timer) clearTimeout(timer);
+      const at = Date.now() + FALLBACK_POLL_MS;
+      setNextPollAt(at);
+      timer = setTimeout(() => {
+        if (document.visibilityState === "visible") {
+          void refresh();
+        } else {
+          arm();
+        }
+      }, FALLBACK_POLL_MS);
     };
 
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") tick();
-    }, FALLBACK_POLL_MS);
+    scheduleNextPoll.current = arm;
+    arm();
 
     const onVisibilityChange = () => {
       if (
         document.visibilityState === "visible" &&
-        Date.now() - lastRefreshAt >= REFRESH_ON_FOCUS_MIN_GAP_MS
+        Date.now() - lastRefreshAt.current >= REFRESH_ON_FOCUS_MIN_GAP_MS
       ) {
-        tick();
+        void refresh();
+      } else if (document.visibilityState === "visible") {
+        arm();
       }
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      clearInterval(timer);
+      if (timer) clearTimeout(timer);
+      scheduleNextPoll.current = () => {};
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [mode, refresh]);
@@ -278,8 +303,10 @@ export default function LiveProvider({
       source,
       updatedAt,
       refresh,
+      pollCount,
+      nextPollAt,
     }),
-    [items, buzz, newIds, status, source, updatedAt, refresh],
+    [items, buzz, newIds, status, source, updatedAt, refresh, pollCount, nextPollAt],
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
