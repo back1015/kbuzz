@@ -227,15 +227,44 @@ export default function LiveProvider({
     return () => es.close();
   }, [mode, apply]);
 
-  /** 폴링 — 설정값이 poll이거나 SSE가 막힌 환경에서 동작 */
+  /**
+   * 폴링 — 설정값이 poll이거나 SSE가 막힌 환경에서 동작.
+   *
+   * 인터벌만 있으면 탭이 백그라운드에 있는 동안은 갱신을 건너뛰고, 다시
+   * 돌아왔을 때도 다음 60초 tick까지는 예전 화면 그대로 보인다 — 사용자
+   * 입장에서는 "새로고침을 눌러야만 갱신되는" 것처럼 느껴진다. 그래서 탭이
+   * 다시 보이는 시점에도 즉시 한 번 갱신한다(단, 방금 갱신했으면 중복 호출은
+   * 건너뛴다).
+   */
   useEffect(() => {
     if (mode !== "poll") return;
 
+    let lastRefreshAt = Date.now();
+    const REFRESH_ON_FOCUS_MIN_GAP_MS = 5_000;
+
+    const tick = () => {
+      lastRefreshAt = Date.now();
+      void refresh();
+    };
+
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible") tick();
     }, FALLBACK_POLL_MS);
 
-    return () => clearInterval(timer);
+    const onVisibilityChange = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastRefreshAt >= REFRESH_ON_FOCUS_MIN_GAP_MS
+      ) {
+        tick();
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [mode, refresh]);
 
   useEffect(() => {
