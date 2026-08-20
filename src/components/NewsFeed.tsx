@@ -23,6 +23,8 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
   const [member, setMember] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
+  /** 마지막으로 수동 새로고침을 "실행한" 시각 — 연타 방지용 */
+  const lastManualRefreshAt = useRef(0);
 
   const newIdSet = useMemo(() => new Set(newIds), [newIds]);
 
@@ -57,7 +59,20 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
     });
   }, [items, kind, tag, member, query]);
 
+  /**
+   * 버튼은 요청이 떠 있는 동안 disabled로 막지만, 응답이 아주 빠르면(캐시 히트 등)
+   * disabled가 풀리자마자 또 눌러서 사실상 연타가 가능하다. 최소 간격을 하나 더
+   * 둬서, 매 클릭이 그대로 서버 요청(Vercel 함수 호출)으로 이어지는 걸 막는다.
+   * (네이버 쪽 실제 검색 호출은 서버가 60초 캐싱하므로 API 쿼터에는 영향 없지만,
+   * 함수 호출 자체는 매번 발생하므로 무의미한 연타는 줄이는 게 낫다.)
+   */
+  const REFRESH_COOLDOWN_MS = 3_000;
+
   async function handleRefresh() {
+    if (isRefreshing) return;
+    if (Date.now() - lastManualRefreshAt.current < REFRESH_COOLDOWN_MS) return;
+    lastManualRefreshAt.current = Date.now();
+
     setIsRefreshing(true);
     await refresh();
     setIsRefreshing(false);
@@ -93,7 +108,8 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
           <button
             type="button"
             onClick={() => void handleRefresh()}
-            className="rounded-full border border-white/12 px-3 py-1 text-xs text-white/55 transition-colors hover:border-white/25 hover:text-white"
+            disabled={isRefreshing}
+            className="rounded-full border border-white/12 px-3 py-1 text-xs text-white/55 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-white/12 disabled:hover:text-white/55"
           >
             {isRefreshing ? "새로고침 중…" : "새로고침"}
           </button>
