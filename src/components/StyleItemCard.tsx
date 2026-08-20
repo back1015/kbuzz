@@ -1,7 +1,7 @@
 import { CATEGORY_LABEL, formatPrice } from "@/lib/styleItems";
 import type { StyleItem } from "@/lib/types";
 
-/** 2차 확장(착용 아이템) 미리보기 카드 */
+/** 2차 확장(멤버 착용 아이템) 미리보기 카드 */
 export default function StyleItemCard({ item }: { item: StyleItem }) {
   return (
     <article className="flex gap-3 rounded-2xl border border-white/8 bg-ink-900/70 p-3.5 transition-colors hover:border-white/20">

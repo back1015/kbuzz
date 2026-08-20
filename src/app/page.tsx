@@ -1,23 +1,32 @@
 import BreakingTicker from "@/components/BreakingTicker";
 import Header from "@/components/Header";
 import LiveProvider from "@/components/LiveProvider";
+import MemberRail from "@/components/MemberRail";
 import NewsFeed from "@/components/NewsFeed";
-import TrendingRail from "@/components/TrendingRail";
-import { getFeed, getTrending } from "@/lib/feed";
+import { PRIMARY_ARTIST } from "@/lib/artists";
+import { computeMemberBuzz, getFeed } from "@/lib/feed";
 import { formatDate } from "@/lib/time";
 
-/** 60초마다 서버 캐시를 갱신 (클라이언트는 폴링으로 추가 갱신) */
+/** 60초마다 서버 캐시를 갱신 (클라이언트는 SSE로 즉시 갱신) */
 export const revalidate = 60;
 
+function daysSince(dateStr: string): number {
+  return Math.floor((Date.now() - new Date(dateStr).getTime()) / 86_400_000);
+}
+
 export default async function HomePage() {
-  const [feed, trending] = await Promise.all([getFeed(), getTrending(10)]);
+  const feed = await getFeed();
+  const buzz = computeMemberBuzz(feed.items);
+
+  const artist = PRIMARY_ARTIST;
   const breaking = feed.items.filter((n) => n.isBreaking).slice(0, 8);
   const ticker = breaking.length > 0 ? breaking : feed.items.slice(0, 8);
+  const videoCount = feed.items.filter((i) => i.kind === "video").length;
 
   return (
     <LiveProvider
       initialItems={feed.items}
-      initialTrending={trending.items}
+      initialBuzz={buzz}
       initialSource={feed.source}
       initialUpdatedAt={feed.updatedAt}
     >
@@ -26,31 +35,70 @@ export default async function HomePage() {
         <BreakingTicker items={ticker} />
 
         <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-          <div className="mb-8">
+          <section className="mb-8">
             <p className="text-xs font-semibold tracking-widest text-hot-400">
-              {formatDate(feed.updatedAt)} 기준
+              {formatDate(feed.updatedAt)} 기준 · 데뷔 {daysSince(artist.debutDate)}일째
             </p>
-            <h1 className="mt-2 text-2xl font-black leading-tight sm:text-3xl">
-              지금 가장 시끄러운
-              <span className="bg-gradient-to-r from-hot-500 to-buzz-400 bg-clip-text text-transparent">
-                {" "}
-                연예 소식
+
+            <h1 className="mt-2 flex flex-wrap items-baseline gap-x-3 text-3xl font-black leading-tight sm:text-4xl">
+              {artist.name}
+              <span className="bg-gradient-to-r from-hot-500 to-buzz-400 bg-clip-text text-xl font-black text-transparent sm:text-2xl">
+                {artist.nameEn}
               </span>
             </h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/45">
-              속보 {breaking.length}건 · 전체 {feed.items.length}건을 실시간으로
-              모았습니다. 인물 태그를 누르면 그 사람의 소식만 모아볼 수 있어요.
+
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/55">
+              {artist.description}
             </p>
-          </div>
+
+            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-white/45">
+              <span className="flex gap-1.5">
+                <dt className="text-white/30">소속사</dt>
+                <dd className="font-semibold text-white/70">{artist.agency}</dd>
+              </span>
+              <span className="flex gap-1.5">
+                <dt className="text-white/30">데뷔</dt>
+                <dd className="font-semibold text-white/70">{artist.debutDate}</dd>
+              </span>
+              <span className="flex gap-1.5">
+                <dt className="text-white/30">팬덤</dt>
+                <dd className="font-semibold text-white/70">{artist.fandom}</dd>
+              </span>
+              <span className="flex gap-1.5">
+                <dt className="text-white/30">멤버</dt>
+                <dd className="font-semibold text-white/70">
+                  {artist.members.map((m) => m.name).join(" · ")}
+                </dd>
+              </span>
+            </dl>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              {artist.official.map((link) => (
+                <a
+                  key={link.url}
+                  href={link.url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="rounded-full border border-white/12 px-3 py-1.5 text-xs font-semibold text-white/60 transition-colors hover:border-white/30 hover:text-white"
+                >
+                  {link.label} ↗
+                </a>
+              ))}
+            </div>
+
+            <p className="mt-5 text-sm text-white/40">
+              속보 {breaking.length}건 · 영상 {videoCount}건 · 전체 {feed.items.length}건
+            </p>
+          </section>
 
           <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
             <NewsFeed />
-            <TrendingRail />
+            <MemberRail />
           </div>
         </main>
 
         <footer className="mx-auto max-w-6xl px-4 pb-12 pt-4 text-xs text-white/25 sm:px-6">
-          K-BUZZ · 토이 프로젝트 · 뉴스 원문의 저작권은 각 언론사에 있습니다.
+          K-BUZZ · 토이 프로젝트 · 뉴스와 영상의 저작권은 각 언론사와 채널에 있습니다.
         </footer>
       </div>
     </LiveProvider>

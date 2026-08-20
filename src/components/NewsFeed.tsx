@@ -3,21 +3,24 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import NewsCard from "./NewsCard";
 import { useLive } from "./LiveProvider";
+import { PRIMARY_ARTIST } from "@/lib/artists";
 import type { IssueTag } from "@/lib/types";
 
-const FILTERS: Array<{ label: string; tag: IssueTag | "전체" }> = [
-  { label: "전체", tag: "전체" },
-  { label: "컴백", tag: "컴백" },
-  { label: "드라마", tag: "드라마" },
-  { label: "열애 · 결혼", tag: "열애" },
-  { label: "논란", tag: "논란" },
-  { label: "화보", tag: "화보" },
-  { label: "공항패션", tag: "공항패션" },
+type KindFilter = "전체" | "news" | "video";
+
+const KIND_FILTERS: Array<{ label: string; value: KindFilter }> = [
+  { label: "전체", value: "전체" },
+  { label: "뉴스", value: "news" },
+  { label: "영상", value: "video" },
 ];
+
+const TAG_FILTERS: IssueTag[] = ["컴백", "신곡", "차트", "수상", "공연", "광고", "패션"];
 
 export default function NewsFeed({ showFilters = true }: { showFilters?: boolean }) {
   const { items, newIds, status, refresh } = useLive();
-  const [filter, setFilter] = useState<IssueTag | "전체">("전체");
+  const [kind, setKind] = useState<KindFilter>("전체");
+  const [tag, setTag] = useState<IssueTag | null>(null);
+  const [member, setMember] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -43,17 +46,16 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((item) => {
-      const tagOk =
-        filter === "전체" ||
-        item.tags.includes(filter) ||
-        (filter === "열애" && item.tags.includes("결혼"));
+      const kindOk = kind === "전체" || item.kind === kind;
+      const tagOk = !tag || item.tags.includes(tag);
+      const memberOk = !member || item.memberIds.includes(member);
       const queryOk =
         !q ||
         item.title.toLowerCase().includes(q) ||
         item.summary.toLowerCase().includes(q);
-      return tagOk && queryOk;
+      return kindOk && tagOk && memberOk && queryOk;
     });
-  }, [items, filter, query]);
+  }, [items, kind, tag, member, query]);
 
   async function handleRefresh() {
     setIsRefreshing(true);
@@ -98,27 +100,63 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="키워드 검색 (예: 컴백, 아이유)"
+          placeholder="키워드 검색 (예: 컴백, 팝업)"
           className="ml-auto w-full rounded-full border border-white/12 bg-ink-900/70 px-4 py-2 text-sm outline-none transition-colors placeholder:text-white/30 focus:border-buzz-400/60 sm:w-64"
         />
       </div>
 
       {showFilters && (
-        <div className="mb-4 flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => (
-            <button
-              key={f.tag}
-              type="button"
-              onClick={() => setFilter(f.tag)}
-              className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                filter === f.tag
-                  ? "border-transparent bg-gradient-to-r from-hot-500 to-buzz-500 text-white"
-                  : "border-white/12 text-white/55 hover:border-white/25 hover:text-white"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="mb-4 flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {KIND_FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                onClick={() => setKind(f.value)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  kind === f.value
+                    ? "border-transparent bg-gradient-to-r from-hot-500 to-buzz-500 text-white"
+                    : "border-white/12 text-white/55 hover:border-white/25 hover:text-white"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+
+            <span className="mx-1 h-4 w-px bg-white/10" />
+
+            {PRIMARY_ARTIST.members.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMember(member === m.id ? null : m.id)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  member === m.id
+                    ? "border-transparent bg-white/90 text-ink-900"
+                    : "border-white/12 text-white/55 hover:border-white/25 hover:text-white"
+                }`}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {TAG_FILTERS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setTag(tag === t ? null : t)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  tag === t
+                    ? "bg-buzz-500/25 text-buzz-400"
+                    : "text-white/35 hover:text-white/70"
+                }`}
+              >
+                #{t}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

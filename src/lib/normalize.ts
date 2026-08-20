@@ -1,5 +1,5 @@
-import type { IssueTag, NewsItem } from "./types";
-import { matchCelebs } from "./celebs";
+import type { FeedItem, IssueTag } from "./types";
+import { matchMembers } from "./artists";
 
 /** 네이버 API 응답은 <b> 태그와 HTML 엔티티가 섞여 온다 */
 export function stripHtml(input: string): string {
@@ -62,17 +62,17 @@ export function pressFromUrl(url: string): string {
 }
 
 const TAG_RULES: Array<{ tag: IssueTag; words: string[] }> = [
-  { tag: "컴백", words: ["컴백", "신곡", "앨범", "발매", "타이틀곡", "쇼케이스"] },
-  { tag: "열애", words: ["열애", "핑크빛", "연인", "교제"] },
-  { tag: "결혼", words: ["결혼", "혼인", "웨딩", "예비신부", "예비신랑", "2세"] },
-  { tag: "논란", words: ["논란", "의혹", "해명", "사과", "법적 대응", "고소", "퇴출", "탈퇴"] },
-  { tag: "복귀", words: ["복귀", "제대", "전역", "돌아온"] },
-  { tag: "시상식", words: ["시상식", "대상", "수상", "어워즈", "AWARDS"] },
-  { tag: "드라마", words: ["드라마", "출연 확정", "캐스팅", "종영", "첫 방송", "영화"] },
-  { tag: "예능", words: ["예능", "출연", "라디오", "토크쇼"] },
-  { tag: "화보", words: ["화보", "포토", "비주얼", "매거진", "인터뷰"] },
-  { tag: "공항패션", words: ["공항", "출국", "입국", "패션", "착용", "스타일링"] },
-  { tag: "해외", words: ["월드투어", "콘서트", "빌보드", "해외", "일본", "미국"] },
+  { tag: "컴백", words: ["컴백", "컴백일", "새 앨범", "미니앨범", "정규"] },
+  { tag: "신곡", words: ["신곡", "타이틀곡", "발매", "선공개", "뮤직비디오", "MV"] },
+  { tag: "차트", words: ["차트", "빌보드", "초동", "써클차트", "1위", "순위"] },
+  { tag: "수상", words: ["수상", "시상식", "후보", "어워즈", "AWARDS", "대상", "VMA"] },
+  { tag: "광고", words: ["모델", "앰버서더", "광고", "캠페인", "브랜드", "발탁", "협업"] },
+  { tag: "방송", words: ["출연", "예능", "방송", "라디오", "인터뷰", "음악방송"] },
+  { tag: "공연", words: ["콘서트", "공연", "투어", "무대", "팬미팅", "팝업", "페스티벌"] },
+  { tag: "화보", words: ["화보", "포토", "매거진", "비주얼", "포토콜"] },
+  { tag: "패션", words: ["패션", "착용", "스타일링", "공항", "룩"] },
+  { tag: "해외", words: ["해외", "글로벌", "미국", "일본", "월드투어", "빌보드"] },
+  { tag: "논란", words: ["논란", "의혹", "해명", "사과", "법적 대응"] },
 ];
 
 export function detectTags(text: string): IssueTag[] {
@@ -93,7 +93,7 @@ export interface RawNaverNewsItem {
 }
 
 /** 네이버 원본 응답 → 앱 도메인 모델 */
-export function toNewsItem(raw: RawNaverNewsItem, now = Date.now()): NewsItem {
+export function toFeedItem(raw: RawNaverNewsItem, now = Date.now()): FeedItem {
   const title = stripHtml(raw.title);
   const summary = stripHtml(raw.description);
   const publishedMs = new Date(raw.pubDate).getTime();
@@ -101,13 +101,14 @@ export function toNewsItem(raw: RawNaverNewsItem, now = Date.now()): NewsItem {
 
   return {
     id: hashId(raw.originallink || raw.link || title),
+    kind: "news",
     title,
     summary,
     link: raw.link || raw.originallink,
     originalLink: raw.originallink || raw.link,
-    press: pressFromUrl(raw.originallink || raw.link),
+    source: pressFromUrl(raw.originallink || raw.link),
     publishedAt: new Date(publishedMs).toISOString(),
-    celebIds: matchCelebs(text),
+    memberIds: matchMembers(text),
     tags: detectTags(text),
     isBreaking: now - publishedMs <= BREAKING_WINDOW_MS,
     thumbnail: null,
@@ -125,10 +126,14 @@ export function hashId(seed: string): string {
 }
 
 /** 같은 사건을 다룬 중복 기사 정리 (제목 유사도 기반의 아주 단순한 버전) */
-export function dedupeNews(items: NewsItem[]): NewsItem[] {
-  const seen = new Map<string, NewsItem>();
+export function dedupeItems(items: FeedItem[]): FeedItem[] {
+  const seen = new Map<string, FeedItem>();
   for (const item of items) {
-    const key = item.title.replace(/[^가-힣a-zA-Z0-9]/g, "").slice(0, 18);
+    // 영상은 제목이 겹쳐도 별개로 취급한다
+    const key =
+      item.kind === "video"
+        ? item.id
+        : item.title.replace(/[^가-힣a-zA-Z0-9]/g, "").slice(0, 18);
     const prev = seen.get(key);
     if (!prev || new Date(item.publishedAt) > new Date(prev.publishedAt)) {
       seen.set(key, item);

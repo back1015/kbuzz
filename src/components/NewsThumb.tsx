@@ -7,8 +7,10 @@ interface Props {
   src?: string | null;
   /** 기사 링크 — 지연 로딩 시 이 주소의 og:image를 요청한다 */
   link: string;
-  press: string;
+  source: string;
   title: string;
+  /** 유튜브 영상처럼 이미 썸네일이 정해진 경우 지연 로딩을 건너뛴다 */
+  skipLazyFetch?: boolean;
 }
 
 /** 제목을 기준으로 플레이스홀더 색을 정해, 카드마다 다른 색이 나오게 한다 */
@@ -18,11 +20,11 @@ function hueFrom(seed: string): number {
   return h;
 }
 
-export default function NewsThumb({ src, link, press, title }: Props) {
+export default function NewsThumb({ src, link, source, title, skipLazyFetch }: Props) {
   const [url, setUrl] = useState<string | null>(src ?? null);
   const [failed, setFailed] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
-  const requested = useRef(Boolean(src));
+  const requested = useRef(Boolean(src) || Boolean(skipLazyFetch));
 
   useEffect(() => {
     if (requested.current || !boxRef.current) return;
@@ -79,7 +81,7 @@ export default function NewsThumb({ src, link, press, title }: Props) {
         />
       ) : (
         <span className="absolute inset-0 grid place-items-center px-1 text-center text-[10px] font-bold text-white/45">
-          {press}
+          {source}
         </span>
       )}
     </div>

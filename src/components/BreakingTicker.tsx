@@ -1,8 +1,8 @@
 import Link from "next/link";
-import type { NewsItem } from "@/lib/types";
+import type { FeedItem } from "@/lib/types";
 
 /** 상단 속보 흐름 티커. 같은 목록을 두 번 이어 붙여 무한 루프처럼 보이게 한다. */
-export default function BreakingTicker({ items }: { items: NewsItem[] }) {
+export default function BreakingTicker({ items }: { items: FeedItem[] }) {
   if (items.length === 0) return null;
   const loop = [...items, ...items];
 

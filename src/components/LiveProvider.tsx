@@ -9,13 +9,13 @@ import {
   useRef,
   useState,
 } from "react";
-import type { DataSource, NewsItem, TrendingCeleb } from "@/lib/types";
+import type { DataSource, FeedItem, MemberBuzz } from "@/lib/types";
 
 export type LiveStatus = "connecting" | "live" | "polling" | "offline";
 
 interface LivePayloadLike {
-  items: NewsItem[];
-  trending: TrendingCeleb[];
+  items: FeedItem[];
+  buzz: MemberBuzz[];
   newIds: string[];
   updatedAt: string;
   source: DataSource;
@@ -23,8 +23,8 @@ interface LivePayloadLike {
 }
 
 interface LiveValue {
-  items: NewsItem[];
-  trending: TrendingCeleb[];
+  items: FeedItem[];
+  buzz: MemberBuzz[];
   /** 방금 도착한 기사 id (4초 후 자동으로 비워짐) */
   newIds: string[];
   status: LiveStatus;
@@ -44,12 +44,12 @@ export function useLive(): LiveValue {
 
 interface Props {
   children: React.ReactNode;
-  initialItems: NewsItem[];
-  initialTrending: TrendingCeleb[];
+  initialItems: FeedItem[];
+  initialBuzz: MemberBuzz[];
   initialSource: DataSource;
   initialUpdatedAt: string;
-  /** 인물 페이지에서 해당 인물 기사만 걸러내기 위한 필터 */
-  celebId?: string;
+  /** 멤버 페이지에서 해당 멤버 소식만 걸러내기 위한 필터 */
+  memberId?: string;
 }
 
 const MAX_ITEMS = 60;
@@ -61,13 +61,13 @@ const MAX_SSE_RETRY = 3;
 export default function LiveProvider({
   children,
   initialItems,
-  initialTrending,
+  initialBuzz,
   initialSource,
   initialUpdatedAt,
-  celebId,
+  memberId,
 }: Props) {
   const [items, setItems] = useState(initialItems);
-  const [trending, setTrending] = useState(initialTrending);
+  const [buzz, setBuzz] = useState(initialBuzz);
   const [newIds, setNewIds] = useState<string[]>([]);
   const [status, setStatus] = useState<LiveStatus>("connecting");
   const [mode, setMode] = useState<"sse" | "poll">("sse");
@@ -78,15 +78,15 @@ export default function LiveProvider({
   /** 지금까지 본 기사 id — "새로 온 기사" 판별용 (렌더와 무관하므로 ref) */
   const seenIds = useRef(new Set(initialItems.map((item) => item.id)));
 
-  /** 인물 페이지에서는 스트림의 전체 피드 중 해당 인물 기사만 골라 병합한다 */
+  /** 멤버 페이지에서는 스트림의 전체 피드 중 해당 멤버 소식만 골라 병합한다 */
   const merge = useCallback(
-    (incoming: NewsItem[]) => {
-      const filtered = celebId
-        ? incoming.filter((item) => item.celebIds.includes(celebId))
+    (incoming: FeedItem[]) => {
+      const filtered = memberId
+        ? incoming.filter((item) => item.memberIds.includes(memberId))
         : incoming;
 
       setItems((prev) => {
-        if (!celebId) return filtered.slice(0, MAX_ITEMS);
+        if (!memberId) return filtered.slice(0, MAX_ITEMS);
 
         const byId = new Map(prev.map((item) => [item.id, item]));
         for (const item of filtered) byId.set(item.id, item);
@@ -100,13 +100,13 @@ export default function LiveProvider({
 
       return filtered;
     },
-    [celebId],
+    [memberId],
   );
 
   const apply = useCallback(
     (payload: LivePayloadLike) => {
       const visible = merge(payload.items);
-      setTrending(payload.trending);
+      setBuzz(payload.buzz);
       setUpdatedAt(payload.updatedAt);
       setSource(payload.source);
 
@@ -130,21 +130,21 @@ export default function LiveProvider({
   /** 수동 새로고침 / 폴링 폴백에서 쓰는 REST 경로 */
   const refresh = useCallback(async () => {
     try {
-      const [newsRes, trendingRes] = await Promise.all([
-        fetch(celebId ? `/api/news?celeb=${celebId}&limit=40` : "/api/news?limit=40", {
+      const [newsRes, buzzRes] = await Promise.all([
+        fetch(memberId ? `/api/news?member=${memberId}&limit=40` : "/api/news?limit=40", {
           cache: "no-store",
         }),
-        fetch("/api/trending?limit=10", { cache: "no-store" }),
+        fetch("/api/buzz", { cache: "no-store" }),
       ]);
-      if (!newsRes.ok || !trendingRes.ok) throw new Error("fetch 실패");
+      if (!newsRes.ok || !buzzRes.ok) throw new Error("fetch 실패");
 
       const news = await newsRes.json();
-      const trend = await trendingRes.json();
+      const trend = await buzzRes.json();
 
       apply({
         items: news.items,
-        trending: trend.items,
-        newIds: (news.items as NewsItem[])
+        buzz: trend.items,
+        newIds: (news.items as FeedItem[])
           .filter((item) => !seenIds.current.has(item.id))
           .map((item) => item.id),
         updatedAt: news.updatedAt,
@@ -154,7 +154,7 @@ export default function LiveProvider({
     } catch {
       setStatus("offline");
     }
-  }, [apply, celebId]);
+  }, [apply, memberId]);
 
   /** SSE 연결 — 서버가 새 기사를 감지하는 즉시 push 받는다 */
   useEffect(() => {
@@ -217,8 +217,8 @@ export default function LiveProvider({
   }, []);
 
   const value = useMemo<LiveValue>(
-    () => ({ items, trending, newIds, status, source, updatedAt, refresh }),
-    [items, trending, newIds, status, source, updatedAt, refresh],
+    () => ({ items, buzz, newIds, status, source, updatedAt, refresh }),
+    [items, buzz, newIds, status, source, updatedAt, refresh],
   );
 
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;

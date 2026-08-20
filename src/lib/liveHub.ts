@@ -8,17 +8,17 @@
  * 결과적으로 API 호출량은 접속자 수와 무관하게 60초에 1회로 고정되고,
  * 화면 반영은 "폴링 주기만큼 기다림" 없이 즉시가 된다.
  */
-import { getFeed, getTrending } from "./feed";
+import { computeMemberBuzz, getFeed } from "./feed";
 import { mockLiveDrop } from "./mock";
 import { hasNaverKeys } from "./naver";
-import { dedupeNews, toNewsItem } from "./normalize";
+import { dedupeItems, toFeedItem } from "./normalize";
 import { fetchOgImage, mapWithConcurrency } from "./og";
-import type { NewsItem, TrendingCeleb, DataSource } from "./types";
+import type { FeedItem, MemberBuzz, DataSource } from "./types";
 
 export interface LivePayload {
   type: "snapshot" | "update";
-  items: NewsItem[];
-  trending: TrendingCeleb[];
+  items: FeedItem[];
+  buzz: MemberBuzz[];
   /** 이번 갱신에서 새로 들어온 기사 id — 클라이언트가 하이라이트에 사용 */
   newIds: string[];
   updatedAt: string;
@@ -55,16 +55,19 @@ const hub: HubState =
   });
 
 async function collect(): Promise<LivePayload> {
-  const [feed, trending] = await Promise.all([getFeed(), getTrending(10)]);
+  const feed = await getFeed();
+  const now = Date.now();
   let items = feed.items;
 
-  // 샘플 모드에서는 주기마다 새 기사 한 건을 흘려보내 라이브 동작을 보여준다
+  // 샘플 모드에서는 주기마다 새 소식 한 건을 흘려보내 라이브 동작을 보여준다
   if (feed.source === "mock") {
     const drops = Array.from({ length: hub.tick }, (_, i) =>
       // 발행 시각을 허브 시작 시점 기준으로 고정해야 id와 "N분 전" 표시가 흔들리지 않는다
       mockLiveDrop(i, hub.startedAt + (i + 1) * POLL_INTERVAL_MS),
     );
-    items = dedupeNews([...drops.map((raw) => toNewsItem(raw)), ...items]);
+    items = dedupeItems([...drops.map((raw) => toFeedItem(raw, now)), ...items]).sort(
+      (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
+    );
   }
 
   items = items.slice(0, MAX_ITEMS);
@@ -76,7 +79,7 @@ async function collect(): Promise<LivePayload> {
   return {
     type: hub.latest ? "update" : "snapshot",
     items,
-    trending: trending.items,
+    buzz: computeMemberBuzz(items, now),
     newIds,
     updatedAt: feed.updatedAt,
     source: feed.source,
@@ -86,10 +89,11 @@ async function collect(): Promise<LivePayload> {
 /** 화면 최상단에 보일 기사들만 미리 대표 이미지를 채운다 (나머지는 스크롤 시 지연 로딩) */
 const PREFETCH_THUMBS = 12;
 
-async function withThumbnails(items: NewsItem[]): Promise<NewsItem[]> {
+async function withThumbnails(items: FeedItem[]): Promise<FeedItem[]> {
   const head = items.slice(0, PREFETCH_THUMBS);
 
   const thumbs = await mapWithConcurrency(head, 6, (item) =>
+    // 영상은 유튜브 썸네일이 이미 있고, 뉴스만 og:image를 조회한다
     item.thumbnail ? Promise.resolve(item.thumbnail) : fetchOgImage(item.link),
   );
 

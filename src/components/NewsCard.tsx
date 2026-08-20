@@ -1,15 +1,16 @@
 import Link from "next/link";
 import NewsThumb from "./NewsThumb";
 import TimeAgo from "./TimeAgo";
-import { CELEB_BY_ID } from "@/lib/celebs";
-import type { NewsItem } from "@/lib/types";
+import { MEMBER_BY_ID } from "@/lib/artists";
+import type { FeedItem } from "@/lib/types";
 
 const TAG_STYLE: Record<string, string> = {
   컴백: "border-buzz-400/40 bg-buzz-500/15 text-buzz-400",
-  열애: "border-hot-400/40 bg-hot-500/15 text-hot-400",
-  결혼: "border-hot-400/40 bg-hot-500/15 text-hot-400",
+  신곡: "border-buzz-400/40 bg-buzz-500/15 text-buzz-400",
+  차트: "border-mint-400/40 bg-mint-400/10 text-mint-400",
+  수상: "border-amber-400/40 bg-amber-400/10 text-amber-300",
   논란: "border-amber-400/40 bg-amber-400/10 text-amber-300",
-  공항패션: "border-mint-400/40 bg-mint-400/10 text-mint-400",
+  패션: "border-hot-400/40 bg-hot-500/15 text-hot-400",
 };
 
 export default function NewsCard({
@@ -17,11 +18,12 @@ export default function NewsCard({
   rank,
   isNew = false,
 }: {
-  item: NewsItem;
+  item: FeedItem;
   rank?: number;
   isNew?: boolean;
 }) {
-  const celebs = item.celebIds.map((id) => CELEB_BY_ID.get(id)).filter(Boolean);
+  const members = item.memberIds.map((id) => MEMBER_BY_ID.get(id)).filter(Boolean);
+  const isVideo = item.kind === "video";
 
   return (
     <article
@@ -46,12 +48,17 @@ export default function NewsCard({
                 {String(rank).padStart(2, "0")}
               </span>
             )}
-            {item.isBreaking && (
+            {item.isBreaking && !isVideo && (
               <span className="rounded bg-hot-500 px-1.5 py-0.5 text-[10px] font-black text-white">
                 속보
               </span>
             )}
-            <span className="font-medium text-white/60">{item.press}</span>
+            {isVideo && (
+              <span className="rounded bg-red-600 px-1.5 py-0.5 text-[10px] font-black text-white">
+                영상
+              </span>
+            )}
+            <span className="font-medium text-white/60">{item.source}</span>
             <span className="text-white/20">·</span>
             <TimeAgo iso={item.publishedAt} />
           </div>
@@ -73,15 +80,15 @@ export default function NewsCard({
             </p>
           )}
 
-          {(celebs.length > 0 || item.tags.length > 0) && (
+          {(members.length > 0 || item.tags.length > 0) && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              {celebs.map((celeb) => (
+              {members.map((member) => (
                 <Link
-                  key={celeb!.id}
-                  href={`/celeb/${celeb!.id}`}
+                  key={member!.id}
+                  href={`/member/${member!.id}`}
                   className="rounded-full border border-white/12 bg-white/5 px-2.5 py-1 text-xs font-semibold text-white/80 transition-colors hover:border-hot-400/50 hover:text-hot-400"
                 >
-                  #{celeb!.name}
+                  #{member!.name}
                 </Link>
               ))}
               {item.tags.slice(0, 3).map((tag) => (
@@ -102,15 +109,23 @@ export default function NewsCard({
           href={item.link}
           target="_blank"
           rel="noreferrer noopener"
-          aria-label={`${item.title} 기사 열기`}
-          className="shrink-0 self-start"
+          aria-label={`${item.title} 열기`}
+          className="relative shrink-0 self-start"
         >
           <NewsThumb
             src={item.thumbnail}
             link={item.link}
-            press={item.press}
+            source={item.source}
             title={item.title}
+            skipLazyFetch={isVideo}
           />
+          {isVideo && (
+            <span className="pointer-events-none absolute inset-0 grid place-items-center">
+              <span className="grid size-8 place-items-center rounded-full bg-black/60 backdrop-blur-sm">
+                <span className="ml-0.5 border-y-[6px] border-l-[10px] border-y-transparent border-l-white" />
+              </span>
+            </span>
+          )}
         </Link>
       </div>
     </article>

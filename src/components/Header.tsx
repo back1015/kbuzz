@@ -1,5 +1,6 @@
 import Link from "next/link";
 import LiveBadge from "./LiveBadge";
+import { PRIMARY_ARTIST } from "@/lib/artists";
 import type { DataSource } from "@/lib/types";
 
 export default function Header({ source }: { source: DataSource }) {
@@ -13,7 +14,7 @@ export default function Header({ source }: { source: DataSource }) {
           <span className="text-lg font-extrabold tracking-tight">
             K-BUZZ
             <span className="ml-2 hidden text-xs font-medium text-white/45 sm:inline">
-              실시간 연예 속보
+              {PRIMARY_ARTIST.name} 실시간 소식
             </span>
           </span>
         </Link>
