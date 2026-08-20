@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { sanitizeFeedItems } from "@/lib/normalize";
+import { compareFeedItems, sanitizeFeedItems } from "@/lib/normalize";
 import type { DataSource, FeedItem, MemberBuzz } from "@/lib/types";
 
 export type LiveStatus = "connecting" | "live" | "polling" | "offline";
@@ -116,12 +116,7 @@ export default function LiveProvider({
 
         const byId = new Map(prev.map((item) => [item.id, item]));
         for (const item of filtered) byId.set(item.id, item);
-        return [...byId.values()]
-          .sort(
-            (a, b) =>
-              new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
-          )
-          .slice(0, MAX_ITEMS);
+        return [...byId.values()].sort(compareFeedItems).slice(0, MAX_ITEMS);
       });
 
       return filtered;

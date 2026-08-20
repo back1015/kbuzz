@@ -4,7 +4,7 @@
  */
 import { MEMBER_BY_ID, PRIMARY_ARTIST, mentionsArtist } from "./artists";
 import { mockNaverItems, mockVideos } from "./mock";
-import { dedupeItems, toFeedItem } from "./normalize";
+import { compareFeedItems, dedupeItems, toFeedItem } from "./normalize";
 import { hasNaverKeys, searchNews } from "./naver";
 import { fetchChannelVideos, toFeedItem as videoToFeedItem } from "./youtube";
 import type { DataSource, FeedItem, MemberBuzz } from "./types";
@@ -65,9 +65,7 @@ export async function getVideos(): Promise<FeedItem[]> {
 export async function getFeed(): Promise<FeedResult> {
   const [news, videos] = await Promise.all([getNews(), getVideos()]);
 
-  const items = [...news.items, ...videos].sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
-  );
+  const items = [...news.items, ...videos].sort(compareFeedItems);
 
   return { items, source: news.source, updatedAt: news.updatedAt };
 }

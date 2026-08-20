@@ -149,9 +149,23 @@ export function dedupeItems(items: FeedItem[]): FeedItem[] {
       seen.set(key, item);
     }
   }
-  return [...seen.values()].sort(
-    (a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime(),
-  );
+  return [...seen.values()].sort(compareFeedItems);
+}
+
+/**
+ * publishedAt 내림차순, 같은 시각이면 id로 타이브레이크.
+ *
+ * 네이버 검색 API의 pubDate는 초 단위라 같은 초에 올라온 기사가 흔하다.
+ * 타이브레이크가 없으면 배열 정렬은 "안정적"이라도 정렬 *이전* 입력 순서가
+ * 매 요청마다 (여러 검색어 결과 병합·업스트림 응답 순서 변동으로) 달라질 수 있어,
+ * 새로고침할 때마다 같은 시각의 기사들 순서가 뒤바뀌는 것처럼 보인다.
+ * id는 기사 원문 링크 기반 해시라 같은 기사면 항상 같은 값이므로, 이걸로
+ * 순서를 고정하면 내용이 실제로 안 바뀌는 한 화면도 안 바뀐다.
+ */
+export function compareFeedItems(a: FeedItem, b: FeedItem): number {
+  const byTime = new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+  if (byTime !== 0) return byTime;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
 /**
