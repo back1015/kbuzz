@@ -76,7 +76,6 @@ export default function LiveBadge() {
       {text}
       {isPolling && (
         <span className="font-mono font-medium tabular-nums opacity-80">
-          {pollCount}회
           {secondsLeft != null ? ` · ${secondsLeft}초` : ""}
         </span>
       )}
