@@ -1,5 +1,6 @@
 import BreakingTicker from "@/components/BreakingTicker";
 import Header from "@/components/Header";
+import InstagramFeed from "@/components/InstagramFeed";
 import LiveProvider from "@/components/LiveProvider";
 import MemberRail from "@/components/MemberRail";
 import NewsFeed from "@/components/NewsFeed";
@@ -90,6 +91,8 @@ export default async function HomePage() {
               속보 {breaking.length}건 · 영상 {videoCount}건 · 전체 {feed.items.length}건
             </p>
           </section>
+
+          <InstagramFeed handle={artist.instagram.handle} posts={artist.instagram.posts} />
 
           <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
             <NewsFeed />

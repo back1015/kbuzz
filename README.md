@@ -83,6 +83,7 @@ src/
   members: [{ id: "aaa", name: "가나", aliases: ["Gana"] }],
   newsQueries: ["예시그룹", "EXAMPLE"],   // 네이버 뉴스 검색어
   youtube: { channelId: "UC...", handle: "@example" },
+  instagram: { handle: "example", posts: [] },  // 게시물은 직접 큐레이션 (아래 "인스타그램" 참고)
   official: [{ label: "YouTube", url: "..." }],
   highlights: [{ date: "2024-01-01", title: "데뷔" }],
 }
@@ -131,7 +132,28 @@ src/
 조회수·좋아요가 필요해지면 YouTube Data API로 교체하면 되고, 화면 쪽은 그대로 둬도 됩니다.
 RSS를 읽지 못하는 환경에서는 샘플 영상으로 대체해 섹션이 비지 않게 합니다.
 
-### 4. 카드 썸네일
+### 4. 인스타그램 (수동 큐레이션)
+
+인스타그램은 계정 소유자만 API로 자기 게시물을 자동 수집할 수 있습니다
+(개인 계정용 Basic Display API는 2024-12 종료, Graph API는 계정 소유자의 OAuth 연결이
+필요). 우리가 관리하지 않는 공식 계정은 이 방식을 쓸 수 없어서, 대신 Meta가 2026-06부터
+토큰 없이 다시 연 **공개 게시물 임베드**(`embed.js`)를 씁니다.
+
+새 게시물이 올라오면 `artists.ts`의 `instagram.posts`에 URL을 하나 추가하세요:
+
+```ts
+instagram: {
+  handle: "cortis",
+  posts: [
+    { url: "https://www.instagram.com/p/XXXXXXXXXXX/", addedAt: "2026-08-20", note: "K.O.D 캠페인" },
+  ],
+},
+```
+
+자동으로 최신 글을 긁어오는 피드가 아니라 직접 고른 게시물만 보여주는 방식입니다 —
+스크래핑은 인스타그램 이용약관 위반이자 수시로 깨지는 방식이라 쓰지 않습니다.
+
+### 5. 카드 썸네일
 
 뉴스는 기사 원문의 `og:image`, 영상은 유튜브 썸네일을 씁니다.
 
@@ -140,7 +162,7 @@ RSS를 읽지 못하는 환경에서는 샘플 영상으로 대체해 섹션이 
 - 사설 IP·비 HTTP 스킴 차단, 핫링크 대응(`referrerPolicy="no-referrer"`)
 - 실패 시 제목 해시 기반 그라데이션 플레이스홀더
 
-### 5. 멤버별 언급량
+### 6. 멤버별 언급량
 
 최근 소식에서 멤버 이름이 언급된 횟수에 시간 가중치(반감기 12시간)를 적용하고, 영상은 1.2배로 칩니다.
 순위 등락(▲▼)은 5분 간격 스냅샷과 비교합니다. 지금은 프로세스 메모리에 저장하므로 배포 시 Redis 등으로 교체하세요.

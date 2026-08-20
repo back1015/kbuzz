@@ -22,6 +22,24 @@ export interface Highlight {
   detail?: string;
 }
 
+/**
+ * 큐레이션한 인스타그램 게시물 하나.
+ *
+ * 인스타그램은 계정 소유자만 API로 자기 게시물을 자동 수집할 수 있고,
+ * 우리가 관리하지 않는 공식 계정은 그 방식을 쓸 수 없다(Basic Display API는
+ * 2024-12 종료, Graph API는 계정 소유자의 OAuth 연결이 필요). 대신 Meta가
+ * 2026-06부터 토큰 없이 다시 연 공개 게시물 임베드(embed.js)를 쓴다 — 새
+ * 게시물이 올라오면 이 배열에 URL을 하나 추가하면 된다 (자동 수집 아님).
+ */
+export interface InstagramPost {
+  /** 게시물 공개 URL, 예: https://www.instagram.com/p/XXXXXXXXXXX/ */
+  url: string;
+  /** 큐레이션한 날짜 (정렬 기준) — YYYY-MM-DD */
+  addedAt: string;
+  /** 카드 위에 보여줄 짧은 설명 (선택) */
+  note?: string;
+}
+
 export interface Artist {
   id: string;
   name: string;
@@ -36,6 +54,8 @@ export interface Artist {
   newsQueries: string[];
   /** 공식 유튜브 채널 (RSS 수집에 사용) */
   youtube: { channelId: string; handle: string };
+  /** 공식 인스타그램 — posts는 직접 큐레이션 (위 InstagramPost 주석 참고) */
+  instagram: { handle: string; posts: InstagramPost[] };
   official: { label: string; url: string }[];
   highlights: Highlight[];
 }
@@ -62,8 +82,14 @@ export const ARTISTS: Artist[] = [
       channelId: "UCZMYvSPulDSUdx7bdtTFdrg",
       handle: "@cortis_bighit",
     },
+    instagram: {
+      // TODO: 실제 게시물이 확인되면 posts에 URL을 추가하세요 (handle은 확인 필요)
+      handle: "cortis",
+      posts: [],
+    },
     official: [
       { label: "YouTube", url: "https://www.youtube.com/@cortis_bighit" },
+      { label: "Instagram", url: "https://www.instagram.com/cortis/" },
       { label: "프로필", url: "https://ibighit.com/ko/cortis/profile/" },
     ],
     highlights: [
