@@ -3,10 +3,13 @@ import { notFound } from "next/navigation";
 import Header from "@/components/Header";
 import LiveProvider from "@/components/LiveProvider";
 import NewsFeed from "@/components/NewsFeed";
-import StyleItemCard from "@/components/StyleItemCard";
+// 착용 아이템 섹션은 아직 목업 데이터라 일단 비활성화.
+// 실데이터를 어떤 방식으로 가져올지(수동 큐레이션 / 제휴 API 등) 정해지면
+// 아래 import + StyleItemCard 관련 블록을 되살린다.
+// import StyleItemCard from "@/components/StyleItemCard";
 import { MEMBER_BY_ID, PRIMARY_ARTIST } from "@/lib/artists";
 import { computeMemberBuzz, getFeed, getMemberFeed } from "@/lib/feed";
-import { getStyleItems } from "@/lib/styleItems";
+// import { getStyleItems } from "@/lib/styleItems";
 
 export const revalidate = 60;
 
@@ -20,9 +23,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const member = MEMBER_BY_ID.get(id);
   return {
     title: member ? `${member.name} · ${PRIMARY_ARTIST.name} | K-BUZZ` : "K-BUZZ",
-    description: member
-      ? `${PRIMARY_ARTIST.name} ${member.name}의 최신 소식과 착용 아이템`
-      : undefined,
+    description: member ? `${PRIMARY_ARTIST.name} ${member.name}의 최신 소식` : undefined,
   };
 }
 
@@ -31,10 +32,10 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   const member = MEMBER_BY_ID.get(id);
   if (!member) notFound();
 
-  const [memberFeed, styleItems, fullFeed] = await Promise.all([
+  const [memberFeed, fullFeed] = await Promise.all([
     getMemberFeed(id),
-    getStyleItems(id),
     getFeed(),
+    // getStyleItems(id), // 착용 아이템 비활성화 중 — 되살릴 때 Promise.all에 다시 추가
   ]);
   const buzz = computeMemberBuzz(fullFeed.items);
   const rank = buzz.find((b) => b.memberId === id);
@@ -71,41 +72,47 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               <h1 className="mt-1 text-2xl font-black sm:text-3xl">{member.name}</h1>
               <p className="mt-1 text-sm text-white/45">
                 최근 소식 {memberFeed.items.length}건
-                {rank && ` · 멤버 언급량 ${rank.rank}위`} · 등록된 착용 아이템{" "}
-                {styleItems.length}개
+                {rank && ` · 멤버 언급량 ${rank.rank}위`}
               </p>
             </div>
           </div>
 
-          <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+          <div className="grid gap-8">
             <NewsFeed showFilters={false} />
 
-            <aside className="lg:sticky lg:top-24 lg:self-start">
-              <div className="rounded-2xl border border-white/8 bg-ink-900/70 p-4">
-                <div className="mb-1 flex items-center gap-2">
-                  <h2 className="text-sm font-bold tracking-wide">착용 아이템</h2>
-                  <span className="rounded-full border border-mint-400/40 bg-mint-400/10 px-2 py-0.5 text-[10px] font-bold text-mint-400">
-                    BETA
-                  </span>
-                </div>
-                <p className="mb-3 text-[11px] leading-relaxed text-white/35">
-                  기사·화보·영상 속 착장을 아이템 단위로 정리합니다. 현재는 샘플
-                  데이터이며, 상품 DB 연동 후 실제 브랜드·가격·구매 링크가 들어갑니다.
-                </p>
+            {/*
+              착용 아이템 섹션 — 목업 데이터라 실데이터 확보 전까지 비활성화.
+              되살릴 때: 위 import 주석 해제 + Promise.all에 getStyleItems(id) 추가 +
+              styleItems 변수 복원 + 아래 aside를 grid에 다시 넣고
+              grid-cols를 `lg:grid-cols-[1fr_320px]`로 되돌린다.
 
-                <div className="flex flex-col gap-2.5">
-                  {styleItems.map((item) => (
-                    <StyleItemCard key={item.id} item={item} />
-                  ))}
-                </div>
-
-                {styleItems.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-white/12 py-10 text-center text-xs text-white/35">
-                    아직 등록된 아이템이 없어요.
+              <aside className="lg:sticky lg:top-24 lg:self-start">
+                <div className="rounded-2xl border border-white/8 bg-ink-900/70 p-4">
+                  <div className="mb-1 flex items-center gap-2">
+                    <h2 className="text-sm font-bold tracking-wide">착용 아이템</h2>
+                    <span className="rounded-full border border-mint-400/40 bg-mint-400/10 px-2 py-0.5 text-[10px] font-bold text-mint-400">
+                      BETA
+                    </span>
+                  </div>
+                  <p className="mb-3 text-[11px] leading-relaxed text-white/35">
+                    기사·화보·영상 속 착장을 아이템 단위로 정리합니다. 현재는 샘플
+                    데이터이며, 상품 DB 연동 후 실제 브랜드·가격·구매 링크가 들어갑니다.
                   </p>
-                )}
-              </div>
-            </aside>
+
+                  <div className="flex flex-col gap-2.5">
+                    {styleItems.map((item) => (
+                      <StyleItemCard key={item.id} item={item} />
+                    ))}
+                  </div>
+
+                  {styleItems.length === 0 && (
+                    <p className="rounded-xl border border-dashed border-white/12 py-10 text-center text-xs text-white/35">
+                      아직 등록된 아이템이 없어요.
+                    </p>
+                  )}
+                </div>
+              </aside>
+            */}
           </div>
         </main>
       </div>
