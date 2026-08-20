@@ -2,19 +2,34 @@ import { NextResponse } from "next/server";
 import { PRIMARY_ARTIST } from "@/lib/artists";
 import { getFeed } from "@/lib/feed";
 import { hasNaverKeys, probeNaver } from "@/lib/naver";
+import { clientKey, rateLimit } from "@/lib/rateLimit";
 import { fetchChannelVideos } from "@/lib/youtube";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 /**
- * GET /api/diag — 배포 진단.
- *
- * "떴는데 샘플 데이터로 도는" 상황의 원인을 좁히기 위한 엔드포인트다.
- * 키가 아예 없는 것인지, 값이 틀린 것인지, 쿼터를 넘긴 것인지 구분한다.
- * **키 값 자체는 절대 응답에 담지 않는다** (설정 여부와 상태 코드만).
+ * probeNaver()는 진단 목적상 일부러 cache: "no-store"로 네이버를 직접 찌른다.
+ * 이 라우트 자체에 캐시가 없으면 이 엔드포인트를 반복 호출하는 것만으로
+ * 네이버 API 일일 한도(25,000회)를 외부에서 소진시킬 수 있다.
+ * 진단용이라 실시간성이 중요하지 않으므로 짧게 결과를 재사용한다.
  */
-export async function GET() {
+const DIAG_CACHE_MS = 30_000;
+const RATE_LIMIT = 10;
+const RATE_WINDOW_MS = 60_000;
+
+let cached: { body: Record<string, unknown>; at: number } | null = null;
+
+export async function GET(request: Request) {
+  const { ok } = rateLimit(`diag:${clientKey(request)}`, RATE_LIMIT, RATE_WINDOW_MS);
+  if (!ok) {
+    return NextResponse.json({ error: "요청이 너무 많습니다. 잠시 후 다시 시도하세요." }, { status: 429 });
+  }
+
+  if (cached && Date.now() - cached.at < DIAG_CACHE_MS) {
+    return NextResponse.json(cached.body);
+  }
+
   const [naver, videos, feed] = await Promise.all([
     probeNaver(),
     fetchChannelVideos(PRIMARY_ARTIST.youtube.channelId),
@@ -43,7 +58,7 @@ export async function GET() {
     hints.push("유튜브 RSS를 읽지 못했습니다. 채널 ID를 확인하세요.");
   }
 
-  return NextResponse.json({
+  const body = {
     env: {
       naverClientId: process.env.NAVER_CLIENT_ID ? "설정됨" : "없음",
       naverClientSecret: process.env.NAVER_CLIENT_SECRET ? "설정됨" : "없음",
@@ -65,5 +80,8 @@ export async function GET() {
     },
     hints,
     checkedAt: new Date().toISOString(),
-  });
+  };
+
+  cached = { body, at: Date.now() };
+  return NextResponse.json(body);
 }

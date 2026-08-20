@@ -23,21 +23,41 @@ interface CacheEntry {
 const globalRef = globalThis as unknown as { __ogCache?: Map<string, CacheEntry> };
 const cache: Map<string, CacheEntry> = globalRef.__ogCache ?? (globalRef.__ogCache = new Map());
 
-/** 사설 IP·비 HTTP 스킴 차단 (URL이 외부 API에서 오므로 최소한의 방어) */
+/**
+ * 사설 IP·비 HTTP 스킴 차단 (URL이 외부 API에서 오므로 최소한의 방어).
+ *
+ * 169.254.0.0/16은 클라우드 메타데이터 엔드포인트(169.254.169.254)를 포함하므로
+ * 특히 중요하다 — 빠뜨리면 이 라우트가 실행 환경의 자격 증명을 읽어오는
+ * SSRF 통로가 될 수 있다. IPv6 사설/링크로컬 대역과 IPv4-매핑 주소도 함께 막는다.
+ *
+ * (DNS rebinding처럼 이 검사 이후 시점에 다른 IP로 바뀌는 공격까지는 막지 못한다 —
+ *  이건 이 정도 규모 프로젝트에서 감내하는 잔여 리스크로 남겨둔다.)
+ */
 function isFetchableUrl(raw: string): boolean {
   try {
     const url = new URL(raw);
     if (url.protocol !== "http:" && url.protocol !== "https:") return false;
-    const host = url.hostname;
+    const host = url.hostname.toLowerCase();
     if (
       host === "localhost" ||
       host.endsWith(".local") ||
+      host.endsWith(".internal") ||
       /^127\./.test(host) ||
       /^10\./.test(host) ||
       /^192\.168\./.test(host) ||
+      /^169\.254\./.test(host) || // 링크로컬 — 169.254.169.254 클라우드 메타데이터 포함
       /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
       host === "0.0.0.0" ||
-      host === "[::1]"
+      host === "[::1]" ||
+      host === "::1" ||
+      host === "[::]" ||
+      host === "::" ||
+      /^\[?f[cd][0-9a-f]{0,2}:/i.test(host) || // fc00::/7 (ULA)
+      /^\[?fe[89ab][0-9a-f]:/i.test(host) || // fe80::/10 (링크로컬)
+      /^\[?::ffff:127\./i.test(host) || // IPv4-매핑 루프백
+      /^\[?::ffff:10\./i.test(host) ||
+      /^\[?::ffff:192\.168\./i.test(host) ||
+      /^\[?::ffff:169\.254\./i.test(host)
     ) {
       return false;
     }
@@ -96,6 +116,56 @@ async function readHead(response: Response): Promise<string> {
   return html;
 }
 
+const REQUEST_HEADERS = {
+  // 일부 언론사는 봇 UA를 막는다. 일반 브라우저 UA로 요청.
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml",
+  "Accept-Language": "ko-KR,ko;q=0.9",
+};
+
+const MAX_REDIRECTS = 5;
+
+/**
+ * redirect: "follow"는 fetch 내부에서 리다이렉트를 자동으로 따라가는데,
+ * 이때 각 hop이 isFetchableUrl() 재검사를 받지 않는다. 즉 news.example.com처럼
+ * 검사를 통과하는 URL이 169.254.169.254 같은 내부 주소로 리다이렉트하도록
+ * 꾸며지면 우리 서버가 그걸 대신 읽어서 응답 본문에 실어 돌려주는 SSRF가 된다.
+ * 그래서 리다이렉트를 직접 한 hop씩 따라가며 매번 재검사한다.
+ */
+async function fetchWithValidatedRedirects(
+  initialUrl: string,
+  signal: AbortSignal,
+): Promise<Response | null> {
+  let currentUrl = initialUrl;
+
+  for (let hop = 0; hop < MAX_REDIRECTS; hop += 1) {
+    if (!isFetchableUrl(currentUrl)) return null;
+
+    const response = await fetch(currentUrl, {
+      signal,
+      redirect: "manual",
+      headers: REQUEST_HEADERS,
+      cache: "no-store",
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get("location");
+      if (!location) return null;
+      try {
+        currentUrl = new URL(location, currentUrl).toString();
+      } catch {
+        return null;
+      }
+      continue;
+    }
+
+    return response;
+  }
+
+  return null; // 리다이렉트가 너무 많다 — 포기
+}
+
 export async function fetchOgImage(pageUrl: string): Promise<string | null> {
   if (!isFetchableUrl(pageUrl)) return null;
 
@@ -106,20 +176,13 @@ export async function fetchOgImage(pageUrl: string): Promise<string | null> {
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
-    const response = await fetch(pageUrl, {
-      signal: controller.signal,
-      redirect: "follow",
-      headers: {
-        // 일부 언론사는 봇 UA를 막는다. 일반 브라우저 UA로 요청.
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-        Accept: "text/html,application/xhtml+xml",
-        "Accept-Language": "ko-KR,ko;q=0.9",
-      },
-      cache: "no-store",
-    });
+    const response = await fetchWithValidatedRedirects(pageUrl, controller.signal);
 
-    if (!response.ok || !(response.headers.get("content-type") ?? "").includes("html")) {
+    if (
+      !response ||
+      !response.ok ||
+      !(response.headers.get("content-type") ?? "").includes("html")
+    ) {
       remember(pageUrl, null);
       return null;
     }

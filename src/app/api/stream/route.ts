@@ -1,9 +1,19 @@
-import { subscribe } from "@/lib/liveHub";
+import { subscribe, subscriberCount } from "@/lib/liveHub";
+import { clientKey, rateLimit } from "@/lib/rateLimit";
 
 /** SSE는 응답을 끊지 않고 계속 흘려보내야 하므로 캐시/정적화를 모두 끈다 */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const fetchCache = "force-no-store";
+
+/**
+ * SSE 연결 하나가 함수 인스턴스를 maxDuration만큼 붙잡아둔다.
+ * 연결 수 자체에 상한을 두고, 같은 클라이언트가 연결을 계속 새로 열어
+ * 재연결 폭주를 일으키는 것도 별도로 제한한다.
+ */
+const MAX_SUBSCRIBERS = 200;
+const CONNECT_RATE_LIMIT = 20;
+const CONNECT_RATE_WINDOW_MS = 60_000;
 /**
  * Vercel Hobby의 함수 최대 실행 시간(5분)에 맞춘다.
  * 여기서 끊겨도 EventSource가 자동으로 재연결하므로 화면은 이어진다.
@@ -19,6 +29,14 @@ const HEARTBEAT_MS = 25_000;
  * 클라이언트는 EventSource로 연결만 해두면 되고, 폴링하지 않는다.
  */
 export async function GET(request: Request) {
+  const { ok } = rateLimit(`stream:${clientKey(request)}`, CONNECT_RATE_LIMIT, CONNECT_RATE_WINDOW_MS);
+  if (!ok) {
+    return new Response("Too many connection attempts", { status: 429 });
+  }
+  if (subscriberCount() >= MAX_SUBSCRIBERS) {
+    return new Response("Too many connections", { status: 503 });
+  }
+
   const encoder = new TextEncoder();
 
   let unsubscribe: (() => void) | null = null;
