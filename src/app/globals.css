@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink-950: #08080c;
+  --color-ink-900: #0d0d14;
+  --color-ink-800: #14141d;
+  --color-ink-700: #1e1e2b;
+  --color-ink-600: #2b2b3d;
+  --color-hot-500: #ff2d75;
+  --color-hot-400: #ff5c94;
+  --color-buzz-500: #7c5cff;
+  --color-buzz-400: #9d86ff;
+  --color-mint-400: #38e0c0;
+
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
+    "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+
+  --animate-ticker: ticker 32s linear infinite;
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  --animate-rise: rise 0.4s ease-out both;
+}
+
+@keyframes ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.82); }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background:
+    radial-gradient(1100px 520px at 12% -8%, rgba(124, 92, 255, 0.16), transparent 60%),
+    radial-gradient(900px 460px at 92% 0%, rgba(255, 45, 117, 0.14), transparent 62%),
+    var(--color-ink-950);
+  color: #f4f4f8;
+  min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 피드 스크롤바 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--color-ink-700); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-ink-600); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

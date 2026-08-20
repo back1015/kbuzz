@@ -1,0 +1,126 @@
+/**
+ * 라이브 허브 (서버 전용 싱글턴).
+ *
+ * 접속자가 몇 명이든 네이버 API는 **서버에서 한 번만** 호출한다.
+ *  - 첫 구독자가 붙으면 폴러 시작, 마지막 구독자가 떠나면 정지
+ *  - 새 기사가 감지되면 연결된 모든 클라이언트에 즉시 push
+ *
+ * 결과적으로 API 호출량은 접속자 수와 무관하게 60초에 1회로 고정되고,
+ * 화면 반영은 "폴링 주기만큼 기다림" 없이 즉시가 된다.
+ */
+import { getFeed, getTrending } from "./feed";
+import { mockLiveDrop } from "./mock";
+import { hasNaverKeys } from "./naver";
+import { dedupeNews, toNewsItem } from "./normalize";
+import type { NewsItem, TrendingCeleb, DataSource } from "./types";
+
+export interface LivePayload {
+  type: "snapshot" | "update";
+  items: NewsItem[];
+  trending: TrendingCeleb[];
+  /** 이번 갱신에서 새로 들어온 기사 id — 클라이언트가 하이라이트에 사용 */
+  newIds: string[];
+  updatedAt: string;
+  source: DataSource;
+}
+
+type Subscriber = (payload: LivePayload) => void;
+
+/** 실데이터는 60초, 샘플 모드는 20초 (키 없이도 라이브 동작을 확인할 수 있게) */
+const POLL_INTERVAL_MS = hasNaverKeys ? 60_000 : 20_000;
+const MAX_ITEMS = 60;
+
+interface HubState {
+  subscribers: Set<Subscriber>;
+  timer: NodeJS.Timeout | null;
+  latest: LivePayload | null;
+  /** 샘플 모드에서 가짜 속보를 순서대로 흘려보내기 위한 카운터 */
+  tick: number;
+  /** 허브가 처음 뜬 시각 (샘플 기사 발행 시각 계산용) */
+  startedAt: number;
+}
+
+/** 개발 모드 HMR에서 허브가 중복 생성되지 않도록 globalThis에 보관 */
+const globalRef = globalThis as unknown as { __kbuzzHub?: HubState };
+
+const hub: HubState =
+  globalRef.__kbuzzHub ??
+  (globalRef.__kbuzzHub = {
+    subscribers: new Set(),
+    timer: null,
+    latest: null,
+    tick: 0,
+    startedAt: Date.now(),
+  });
+
+async function collect(): Promise<LivePayload> {
+  const [feed, trending] = await Promise.all([getFeed(), getTrending(10)]);
+  let items = feed.items;
+
+  // 샘플 모드에서는 주기마다 새 기사 한 건을 흘려보내 라이브 동작을 보여준다
+  if (feed.source === "mock") {
+    const drops = Array.from({ length: hub.tick }, (_, i) =>
+      // 발행 시각을 허브 시작 시점 기준으로 고정해야 id와 "N분 전" 표시가 흔들리지 않는다
+      mockLiveDrop(i, hub.startedAt + (i + 1) * POLL_INTERVAL_MS),
+    );
+    items = dedupeNews([...drops.map((raw) => toNewsItem(raw)), ...items]);
+  }
+
+  items = items.slice(0, MAX_ITEMS);
+
+  const knownIds = new Set(hub.latest?.items.map((i) => i.id) ?? []);
+  const newIds = hub.latest ? items.filter((i) => !knownIds.has(i.id)).map((i) => i.id) : [];
+
+  return {
+    type: hub.latest ? "update" : "snapshot",
+    items,
+    trending: trending.items,
+    newIds,
+    updatedAt: feed.updatedAt,
+    source: feed.source,
+  };
+}
+
+async function poll() {
+  try {
+    hub.tick += 1;
+    const payload = await collect();
+    hub.latest = payload;
+    if (payload.newIds.length > 0) {
+      for (const send of hub.subscribers) send(payload);
+    }
+  } catch (error) {
+    console.error("[liveHub] poll 실패", error);
+  }
+}
+
+function start() {
+  if (hub.timer) return;
+  hub.timer = setInterval(() => void poll(), POLL_INTERVAL_MS);
+}
+
+function stop() {
+  if (!hub.timer) return;
+  clearInterval(hub.timer);
+  hub.timer = null;
+}
+
+/** 구독. 붙는 즉시 현재 스냅샷을 한 번 받고, 이후 변경분을 push 받는다. */
+export async function subscribe(send: Subscriber): Promise<() => void> {
+  if (!hub.latest) hub.latest = await collect();
+
+  send({ ...hub.latest, type: "snapshot", newIds: [] });
+  hub.subscribers.add(send);
+  start();
+
+  return () => {
+    hub.subscribers.delete(send);
+    if (hub.subscribers.size === 0) stop();
+  };
+}
+
+export function subscriberCount(): number {
+  return hub.subscribers.size;
+}
+
+export { POLL_INTERVAL_MS };
