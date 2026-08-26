@@ -21,7 +21,6 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
   const [kind, setKind] = useState<KindFilter>("전체");
   const [tag, setTag] = useState<IssueTag | null>(null);
   const [member, setMember] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
   /** 마지막으로 수동 새로고침을 "실행한" 시각 — 연타 방지용 */
   const lastManualRefreshAt = useRef(0);
@@ -46,18 +45,13 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
   }, [items, hasNew]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
     return items.filter((item) => {
       const kindOk = kind === "전체" || item.kind === kind;
       const tagOk = !tag || (item.tags ?? []).includes(tag);
       const memberOk = !member || (item.memberIds ?? []).includes(member);
-      const queryOk =
-        !q ||
-        item.title.toLowerCase().includes(q) ||
-        item.summary.toLowerCase().includes(q);
-      return kindOk && tagOk && memberOk && queryOk;
+      return kindOk && tagOk && memberOk;
     });
-  }, [items, kind, tag, member, query]);
+  }, [items, kind, tag, member]);
 
   /**
    * 버튼은 요청이 떠 있는 동안 disabled로 막지만, 응답이 아주 빠르면(캐시 히트 등)
@@ -114,13 +108,6 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
             {isRefreshing ? "새로고침 중…" : "새로고침"}
           </button>
         )}
-
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="키워드 검색 (예: 컴백, 팝업)"
-          className="ml-auto w-full rounded-full border border-white/12 bg-ink-900/70 px-4 py-2 text-sm outline-none transition-colors placeholder:text-white/30 focus:border-buzz-400/60 sm:w-64"
-        />
       </div>
 
       {showFilters && (
