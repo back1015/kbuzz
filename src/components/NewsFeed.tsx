@@ -109,7 +109,7 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
             type="button"
             onClick={() => void handleRefresh()}
             disabled={isRefreshing}
-            className="rounded-full border border-white/12 px-3 py-1 text-xs text-white/55 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-white/12 disabled:hover:text-white/55"
+            className="cursor-pointer rounded-full border border-white/12 px-3 py-1 text-xs text-white/55 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-white/12 disabled:hover:text-white/55"
           >
             {isRefreshing ? "새로고침 중…" : "새로고침"}
           </button>
@@ -131,7 +131,7 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
                 key={f.value}
                 type="button"
                 onClick={() => setKind(f.value)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   kind === f.value
                     ? "border-transparent bg-gradient-to-r from-hot-500 to-buzz-500 text-white"
                     : "border-white/12 text-white/55 hover:border-white/25 hover:text-white"
@@ -148,7 +148,7 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
                 key={m.id}
                 type="button"
                 onClick={() => setMember(member === m.id ? null : m.id)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
                   member === m.id
                     ? "border-transparent bg-white/90 text-ink-900"
                     : "border-white/12 text-white/55 hover:border-white/25 hover:text-white"
@@ -165,7 +165,7 @@ export default function NewsFeed({ showFilters = true }: { showFilters?: boolean
                 key={t}
                 type="button"
                 onClick={() => setTag(tag === t ? null : t)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                   tag === t
                     ? "bg-buzz-500/25 text-buzz-400"
                     : "text-white/35 hover:text-white/70"
