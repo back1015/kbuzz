@@ -33,6 +33,8 @@ subagent_type: 커스텀 (전체 도구 접근 — 파일 수정 필요)
 
 **타입:** `any`와 근거 없는 타입 캐스팅을 쓰지 않는다. 특히 `fetchJson<T>` 류의 제네릭 캐스팅은 런타임 shape 불일치를 컴파일러가 못 잡게 만든다 — 이 프로젝트에서 실제로 발생했던 종류의 버그다.
 
+**자동 포맷팅 hook 있음:** `.claude/settings.json`의 PostToolUse hook이 Write/Edit 직후 자동으로 `prettier --write` + `eslint --fix`를 돌린다. 저장한 파일이 직접 손대지 않은 부분(공백·따옴표·줄바꿈)까지 바뀌어 있어도 정상 동작이다 — 되돌리거나 의아해하지 않는다.
+
 ## 필수 자가 점검 (완료 보고 전)
 
 - [ ] `npm run lint` 통과

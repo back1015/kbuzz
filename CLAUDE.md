@@ -15,6 +15,7 @@
 |------|----------|------|------|
 | 2026-09-15 | 초기 구성 — 에이전트 4, 스킬 3 (하이브리드 모드) | 전체 | - |
 | 2026-09-15 | git-commit-flow 스킬 추가 | skills/git-commit-flow | "커밋해줘" 요청 시 브랜치 생성·PR까지 자동 처리 요청 |
+| 2026-09-15 | hook 4종 추가 (시크릿 보호, 네이티브 폴더 보호, 자동 포맷팅, 세션 종료 요약) + prettier 도입 | settings.json, hooks/, kbuzz-implementer.md | 보안·품질 게이트 요청. eslint-config-next만으로는 auto-fixable 규칙이 거의 없어 prettier 병행 |
 
 ## 워크플로우: Git 커밋
 
