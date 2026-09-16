@@ -1,0 +1,59 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node 'C:\\kbuzz\\.codex\\hooks\\protect-secrets.mjs'"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node 'C:\\kbuzz\\.codex\\hooks\\protect-native-dirs.mjs'"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node 'C:\\kbuzz\\.codex\\hooks\\protect-secrets-bash.mjs'"
+          },
+          {
+            "type": "command",
+            "command": "node 'C:\\kbuzz\\.codex\\hooks\\protect-native-dirs.mjs'"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node 'C:\\kbuzz\\.codex\\hooks\\lint-fix.mjs'",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node 'C:\\kbuzz\\.codex\\hooks\\session-end-summary.mjs'"
+          }
+        ]
+      }
+    ]
+  }
+}
